@@ -116,7 +116,7 @@ static const struct DjuiModernLangEntry sLang_Chinese[] = {
 
 static const struct DjuiModernLangEntry sLang_Czech[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Uložit" },
     { "BACK", "Zpět" },
     { "RESTORE_DEFAULTS", "Obnovit výchozí" },
@@ -221,13 +221,13 @@ static const struct DjuiModernLangEntry sLang_Czech[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Zobrazit statistiku vykreslování" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Vypisuje diagnostiku obdélníků, písem a display listů do logu. Zapnutí způsobuje silné trhání obrazu; používejte pouze pro ladění." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_Dutch[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -332,13 +332,13 @@ static const struct DjuiModernLangEntry sLang_Dutch[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Schrijft rechthoek-, lettertype- en displaylist-diagnostiek naar het logboek. Inschakelen veroorzaakt ernstige stotteringen; gebruik alleen voor foutopsporing." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_English[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -449,7 +449,7 @@ static const struct DjuiModernLangEntry sLang_English[] = {
 
 static const struct DjuiModernLangEntry sLang_French[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -554,13 +554,13 @@ static const struct DjuiModernLangEntry sLang_French[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Écrit les diagnostics des rectangles, des polices et des display lists dans le journal. Son activation provoque de forts ralentissements ; à utiliser uniquement pour le débogage." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_German[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -665,13 +665,13 @@ static const struct DjuiModernLangEntry sLang_German[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Schreibt Rechteck-, Schriftart- und Display-List-Diagnosen in das Protokoll. Das Aktivieren verursacht starke Ruckler; nur zum Debuggen verwenden." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_Italian[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -776,13 +776,13 @@ static const struct DjuiModernLangEntry sLang_Italian[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Scrive nel log le diagnostiche di rettangoli, font e display list. L'attivazione causa forti scatti; usare solo per il debug." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_Japanese[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "保存" },
     { "BACK", "戻る" },
     { "RESTORE_DEFAULTS", "既定値に戻す" },
@@ -887,13 +887,13 @@ static const struct DjuiModernLangEntry sLang_Japanese[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "描画統計を出力" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "矩形、フォント、display list の診断情報をログに出力します。有効化すると強いフレームドロップが発生します。デバッグ時にのみ使用してください。" },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_Polish[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -998,13 +998,13 @@ static const struct DjuiModernLangEntry sLang_Polish[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Zapisuje w logu diagnostykę prostokątów, czcionek i list display. Włączenie powoduje silne przycinanie; używaj wyłącznie do debugowania." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_Portuguese[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -1109,13 +1109,13 @@ static const struct DjuiModernLangEntry sLang_Portuguese[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Escreve no log diagnósticos de retângulos, fontes e display lists. Ativar causa travamentos graves; use apenas para depuração." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_Russian[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -1220,13 +1220,13 @@ static const struct DjuiModernLangEntry sLang_Russian[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Записывает в журнал диагностику прямоугольников, шрифтов и display list. Включение вызывает сильные лаги; используйте только для отладки." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
 static const struct DjuiModernLangEntry sLang_Spanish[] = {
     { "TITLE", "DJUI MODERN" },
-    { "MENU_ENTRY", "djui_modern 设置" },
+    { "MENU_ENTRY", "djui_modern设置" },
     { "SAVE", "Save" },
     { "BACK", "Back" },
     { "RESTORE_DEFAULTS", "Restore Defaults" },
@@ -1331,7 +1331,7 @@ static const struct DjuiModernLangEntry sLang_Spanish[] = {
     { "FONT_MOD_DESCRIPTION_DEFAULT", "Default: false" },
     { "SHOW_STATS", "Show Render Statistics" },
     { "SHOW_STATS_KEY", "show_stats" },
-    { "SHOW_STATS_DESC", "Escribe en el registro el diagnóstico de rectángulos, fuentes y display lists. Al activarlo se producen tirones graves; úselo solo para depuración." },
+    { "SHOW_STATS_DESC", "Write rectangle, font, and display list diagnostics to the log. Enabling it causes severe frame drops; use for debugging only." },
     { "SHOW_STATS_DEFAULT", "Default: false" },
 };
 
