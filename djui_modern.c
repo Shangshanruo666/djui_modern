@@ -8,6 +8,7 @@
 #include "djui_modern_config.h"
 #include "djui_modern_rrect.h"
 #include "djui_modern_font.h"
+#include "djui_modern_iquedx.h"
 #include "pc/debuglog.h"
 #include "engine/math_util.h"
 
@@ -795,6 +796,7 @@ void djui_modern_init(void) {
     }
 
     djui_modern_font_install();
+    djui_modern_iquedx_init();
     sEnabled = true;
 
     LOG_INFO("djui_modern: enabled (radius panel=%.1f element=%.1f)",
@@ -804,5 +806,6 @@ void djui_modern_init(void) {
 void djui_modern_shutdown(void) {
     djui_modern_rrect_shutdown();
     djui_modern_font_shutdown();
+    djui_modern_iquedx_shutdown();
     sEnabled = false;
 }

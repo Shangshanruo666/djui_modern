@@ -166,5 +166,5 @@ font sources, subsets, and regeneration steps.
 
 Project code is licensed under the [MIT License](./LICENSE).
 
-Bundled Roboto Condensed, Source Han Sans SC, Power Star, and Noto Emoji data
+Bundled Roboto Condensed, Source Han Sans SC, WenYuan Rounded SC, Power Star, and Noto Emoji data
 use the [SIL Open Font License 1.1](./font/OFL.txt).

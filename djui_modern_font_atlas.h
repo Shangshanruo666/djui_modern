@@ -43,6 +43,12 @@ void djui_modern_font_atlas_push_scale_hint(f32 emPixels, f32 valid);
 void djui_modern_font_atlas_pop_scale_hint(void);
 f32  djui_modern_font_atlas_get_scale_hint(void);
 
+// 与主字体相同的字号分档（供 sm64iquedx 接口字形渲染复用）：
+// emPixels 是屏幕上的物理像素 em 高度；返回档位下标与光栅 em 基准像素。
+s32 djui_modern_font_atlas_raster_tier(u32 cp, f32 emPixels);
+f32 djui_modern_font_atlas_tier_raster_em(s32 tier, u32 cp);
+s32 djui_modern_font_atlas_tier_count(void);
+
 u32 djui_modern_font_utf8_decode(const char* s, s32* bytes);
 
 // 彩色 Emoji 使用离线 RGBA 图集；返回 false 时交给原版渲染。

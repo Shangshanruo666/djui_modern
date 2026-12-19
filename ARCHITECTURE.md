@@ -19,6 +19,7 @@ Lua 接口仍由原版代码负责。
 | `djui_modern_rrect.c` | 圆角轮廓、遮罩、顶点池和 display list |
 | `djui_modern_font.c` | `DjuiFont` 适配器和字体槽安装 |
 | `djui_modern_font_atlas.c` | TTF/OTF 光栅化、字形纹理、Emoji 和国旗 |
+| `djui_modern_iquedx.c` | sm64iquedx 中文字库接口（多档光栅与渲染） |
 | `djui_modern_config.c` | 配置读取、设置面板读写和默认文件维护 |
 | `djui_modern_settings.c` | 基于原版 DJUI 控件的设置面板 |
 | `djui_modern_lang.c` | 模块语言表查询 |
@@ -83,12 +84,29 @@ Lua 接口仍由原版代码负责。
 | 生命周期 | `djui_modern_init` / `pre_render` / `post_render` / `shutdown` | 模块状态和 DJUI 集成 |
 | 字体适配 | `djui_modern_font_*` | 安装、查询和还原字体槽 |
 | 字体后端 | `djui_modern_font_atlas_*` | 光栅化、测量、纹理和字形输出 |
+| sm64iquedx 接口 | `djui_modern_iquedx_*` | 按多档分辨率光栅化并绘制字形（16px 字格） |
 | 圆角矩形 | `djui_modern_rrect_*` | 几何、遮罩、边框和 display list |
 | 配置 | `djui_modern_config_load` / `djui_modern_config_read` / `djui_modern_config_save` | 启动配置、面板读取和保存 |
 | 设置面板 | `djui_modern_settings_button_create` / `djui_modern_settings_create` | 创建本地化入口、生成控件并写入配置文件 |
 | 语言 | `djui_modern_lang_get` | 按当前游戏语言查询模块文本 |
 
 只有字体适配层可以修改 `gDjuiFonts`。主模块不直接访问字形纹理或字体表。
+
+## sm64iquedx 接口
+
+`djui_modern_iquedx.h` 向 sm64iquedx 开放中文字库接口：
+`djui_modern_iquedx_available()`、`djui_modern_iquedx_code_for_cp()`、
+`djui_modern_iquedx_cp_for_code()`，以及由 djui_modern 负责绘制字形的
+`djui_modern_iquedx_render_char()`（光标矩阵路径）和
+`djui_modern_iquedx_render_rect()`（屏幕坐标路径）。
+
+字形由内嵌的 `WenYuanRoundedSC-Subset.otf` 光栅化；字体目录（`djui_modern/`
+或游戏根目录）中存在文件名以 `_iquedx` 结尾的 `.ttf`/`.otf` 时，该字体排在
+字体链首位，其不支持的字形回退到内嵌 WenYuan。光栅化复用主字体的多档分辨率机制（同一档位表、1.25x 超采样、
+小字号汉字光栅下限与 `font_raster_boost_cjk`），按屏幕物理像素字号取档，
+绘制时以双线性缩小采样；字格几何仍是 16px em、基线在格顶下 14px，
+sm64iquedx 的排版与字号不变。码段从 `DJUI_MODERN_IQUEDX_CODE_BASE`（0x1000）
+起按码点升序编号，与 sm64iquedx 的 Unifont 字库一致。
 
 ## 数据流
 

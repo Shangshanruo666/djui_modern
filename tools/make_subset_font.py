@@ -4,6 +4,7 @@
 用法:
     python src/pc/djui_modern/tools/make_subset_font.py <源字体> <输出字体>
         [--han LEVEL] [--exclude-font PATH] [--codepoints PATH]
+        [--fullwidth-only]
 
 收录范围由下列区段给出，覆盖中文、日文与西文的界面文本、玩家命名和
 mod 文本：
@@ -25,9 +26,9 @@ mod 文本：
 思源黑体 / 思源宋体的 OTF 通常为 15~20MB。直接内嵌为 C 头文件会膨胀到
 约 4 倍（60MB+），显著增大仓库体积和构建时间。子集化后通常只剩 1~3MB。
 
---han 保留用于缩小汉字范围，默认 none 表示只收录上表中的区段：
-    none      按区段表收录（默认）
-    cjk       U+3400-U+4DBF 与 U+4E00-U+9FFF 全部汉字
+--han 保留用于缩小汉字范围，默认 cjk：
+    cjk       U+3400-U+4DBF 与 U+4E00-U+9FFF 全部汉字（默认）
+    none      按区段表收录
     gb2312    GB2312 全部汉字，6763 字
     common    常用 3500 字（GB2312 一级字库），体积更小
 
@@ -36,6 +37,16 @@ RobotoCondensed-Subset.ttf，可避免重复内嵌 Roboto 已有的 ASCII 和标
 
 --codepoints 指定码点列表文件，每行一个十进制或十六进制码点。
 位图字体（sbix 表）没有可用的字符范围，需要用该选项显式给出收录范围。
+
+--fullwidth-only 只保留全角字形（按字体度量判定：advance == unitsPerEm），
+非全角字符字形直接丢弃。未指定 --symbols-file 时收录范围内的全部全角字形
+（含全角拉丁字母、全角数字、假名等）。
+
+--symbols-file 只用于生成 sm64iquedx 专用字体（配合 --fullwidth-only 使用）：
+汉字（CJK 统一表意文字扩展 A 与基本区）与日语假名（U+3040-U+30FF）照常收录；
+其余非汉字只保留该文件列出的全角符号（每行一个字符，空行忽略）。中文引号、
+破折号、省略号等东亚宽度为歧义（A）但在中文字体中按全角设计的标点只有列入
+清单才保留。不指定时行为不变（见上）。
 
 注：子集化只影响内嵌默认字体。仍可在游戏根目录或 djui_modern/ 文件夹中
 放置任意 .ttf/.otf 覆盖它。该字体在运行期完整加载，不受这里限制。
@@ -105,12 +116,61 @@ def build_text(level, excluded_codepoints=None):
     return "".join(sorted(chars))
 
 
+
+def load_symbols(path):
+    """读取符号白名单：每行一个（或多个）字符，返回码点集合。"""
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    cps = set()
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        cps.update(ord(ch) for ch in line)
+    return cps
+
+
+def is_han_ideograph(cp):
+    """CJK 统一表意文字（扩展 A 与基本区）。"""
+    return (0x3400 <= cp <= 0x4DBF) or (0x4E00 <= cp <= 0x9FFF)
+
+
+def is_kana(cp):
+    """日语假名：平假名、片假名与片假名音标扩展（U+3040-U+30FF）。"""
+    return 0x3040 <= cp <= 0x30FF
+
+
+def filter_fullwidth(font, chars, symbols=None):
+    """只保留全角字形：步进宽度等于 em。
+
+    未指定 symbols 时保留全部全角字形；指定 symbols（sm64iquedx 专用字体）时
+    汉字与日语假名照常保留，其余非汉字只保留 symbols 中的码点。
+    """
+    upem = font["head"].unitsPerEm
+    cmap = font.getBestCmap() or {}
+    hmtx = font["hmtx"]
+    out = set()
+    for ch in chars:
+        cp = ord(ch)
+        if symbols is not None:
+            if not (is_han_ideograph(cp) or is_kana(cp)) and cp not in symbols:
+                continue
+        glyph = cmap.get(cp)
+        if glyph is None:
+            continue
+        if hmtx[glyph][0] == upem:
+            out.add(ch)
+    return out
+
+
 def parse_args(argv):
     src = None
     dst = None
     level = "cjk"
     exclude_font = None
     codepoints_file = None
+    symbols_file = None
+    fullwidth_only = False
     i = 0
     while i < len(argv):
         arg = argv[i]
@@ -129,6 +189,14 @@ def parse_args(argv):
                 raise ValueError("--codepoints requires a path")
             codepoints_file = argv[i + 1]
             i += 2
+        elif arg == "--fullwidth-only":
+            fullwidth_only = True
+            i += 1
+        elif arg == "--symbols-file":
+            if i + 1 >= len(argv):
+                raise ValueError("--symbols-file requires a path")
+            symbols_file = argv[i + 1]
+            i += 2
         elif arg.startswith("-"):
             raise ValueError("unknown option: %s" % arg)
         elif src is None:
@@ -145,7 +213,7 @@ def parse_args(argv):
     if level not in ("cjk", "gb2312", "common", "none"):
         raise ValueError("--han must be one of cjk/gb2312/common/none")
 
-    return src, dst, level, exclude_font, codepoints_file
+    return src, dst, level, exclude_font, codepoints_file, fullwidth_only, symbols_file
 
 
 def load_codepoint_list(path):
@@ -173,7 +241,7 @@ def load_codepoints(path):
 
 def main():
     try:
-        src, dst, level, exclude_font, codepoints_file = parse_args(sys.argv[1:])
+        src, dst, level, exclude_font, codepoints_file, fullwidth_only, symbols_file = parse_args(sys.argv[1:])
     except ValueError as exc:
         print("error: %s" % exc, file=sys.stderr)
         print(__doc__)
@@ -191,9 +259,17 @@ def main():
     if codepoints_file is not None and not os.path.isfile(codepoints_file):
         print("error: %s not found" % codepoints_file, file=sys.stderr)
         return 1
+    if symbols_file is not None and not os.path.isfile(symbols_file):
+        print("error: %s not found" % symbols_file, file=sys.stderr)
+        return 1
+
+    symbols = load_symbols(symbols_file) if symbols_file is not None else None
 
     from fontTools import subset
     from fontTools.ttLib import TTFont
+
+    font = TTFont(src)
+    font.recalcTimestamp = False
 
     excluded_codepoints = load_codepoints(exclude_font) if exclude_font else set()
     if codepoints_file is not None:
@@ -202,7 +278,10 @@ def main():
         except ValueError as exc:
             print("error: %s" % exc, file=sys.stderr)
             return 1
-        text = "".join(chr(cp) for cp in sorted(codepoints))
+        chars = {chr(cp) for cp in codepoints}
+        if fullwidth_only:
+            chars = filter_fullwidth(font, chars, symbols)
+        text = "".join(sorted(chars))
         excluded_count = len(excluded_codepoints)
     else:
         try:
@@ -210,6 +289,8 @@ def main():
         except ValueError as exc:
             print("error: %s" % exc, file=sys.stderr)
             return 1
+        if fullwidth_only:
+            text = "".join(sorted(filter_fullwidth(font, set(text), symbols)))
         excluded_count = len(excluded_codepoints)
     print("source : %s (%d bytes)" % (src, os.path.getsize(src)))
     if exclude_font:
@@ -218,11 +299,9 @@ def main():
         print("codepoints: %d entries from %s"
               % (len(text), codepoints_file))
     else:
-        print("charset: %d chars (han level=%s, excluded=%d)"
-              % (len(text), level, excluded_count))
-
-    font = TTFont(src)
-    font.recalcTimestamp = False
+        print("charset: %d chars (han level=%s, excluded=%d, fullwidth_only=%s%s)"
+              % (len(text), level, excluded_count, fullwidth_only,
+                 (", symbols=%d" % len(symbols)) if symbols is not None else ""))
 
     options = subset.Options()
     # 移除不参与运行期渲染的表。

@@ -155,5 +155,5 @@ make
 
 模块代码使用 [MIT License](./LICENSE)。
 
-内嵌的 Roboto Condensed、Source Han Sans SC、Power Star 和 Noto Emoji 数据使用
+内嵌的 Roboto Condensed、Source Han Sans SC、WenYuan Rounded SC、Power Star 和 Noto Emoji 数据使用
 [SIL Open Font License 1.1](./font/OFL.txt)。

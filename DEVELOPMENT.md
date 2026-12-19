@@ -68,7 +68,7 @@ sh src/pc/djui_modern/install.sh --no-submodule
 | `src/pc/djui/djui_rect.c` | 转发矩形绘制并标记矩形类别 |
 | `src/pc/djui/djui_gfx.c` | 上报文字字号和文字所属控件 |
 | `src/pc/djui/djui_hud_utils.c` | 上报 N64 屏幕空间中的 HUD 字号 |
-| `src/pc/djui/djui_unicode.c` | 放行模块能够渲染的 Emoji 和国旗 |
+| `src/pc/djui/djui_unicode.c` | 放行模块能够渲染的字符（Emoji、国旗与矢量字体覆盖的汉字等） |
 | `src/pc/djui/djui_text.c` | 上报新建文字节点的字体策略 |
 | `src/pc/djui/djui_base.h` | 增加 `DjuiBaseType` 枚举和类别字段 |
 | `src/pc/djui/djui_base.c` | 初始化节点类别 |
@@ -112,6 +112,7 @@ src/pc/djui_modern/
 ├── djui_modern_rrect.c           圆角轮廓、遮罩、边框、顶点池
 ├── djui_modern_font.c            DjuiFont 适配器和槽位安装
 ├── djui_modern_font_atlas.c      TTF/OTF 光栅化和字形纹理
+├── djui_modern_iquedx.c          sm64iquedx 中文字库接口（多档光栅与渲染）
 ├── djui_modern_config.c          配置读取、保存和默认文件维护
 ├── djui_modern_settings.c        原版 DJUI 设置面板
 ├── djui_modern_lang.c            模块语言表查询
@@ -253,7 +254,26 @@ RGB 与边框颜色始终沿用原版写入的数据，悬停和按下高亮也�
 Power Star 只包含 U+007F 码位，为 CoopDX 的星星字符提供字形。
 
 每个码点使用字体链中第一个包含该字形的字体。外部字体不会屏蔽内嵌字体的缺字
-回退。
+回退。文件名（去扩展名）以 `_iquedx` 结尾的字体不参与字体链扫描。
+
+### sm64iquedx 接口字体
+
+`djui_modern_iquedx_*`（`djui_modern_iquedx.h`）向 sm64iquedx 提供中文字库接口：
+码点与字形码映射由接口字体决定，字形由 djui_modern 光栅化并绘制
+（`djui_modern_iquedx_render_char()` 走光标矩阵路径，
+`djui_modern_iquedx_render_rect()` 走屏幕坐标路径），用于替换 sm64iquedx
+自身的中文字库。接口字体默认使用内嵌的 `WenYuanRoundedSC-Subset.otf`
+（由 `--fullwidth-only --symbols-file font/iquedx-symbols.txt` 生成：只保留
+全角汉字、日语假名与 `font/iquedx-symbols.txt` 中的 20 个全角符号）；如果 `djui_modern/`
+或游戏根目录中存在文件名（去扩展名）以 `_iquedx` 结尾的 `.ttf`/`.otf`，
+则把它放在字体链首位，其不支持的字形回退到内嵌 WenYuan（内嵌字体始终加载
+作为最后回退）。
+
+字形码与码点一一对应，从 `DJUI_MODERN_IQUEDX_CODE_BASE`（0x1000）起按码点
+升序编号，码段与 sm64iquedx 的 Unifont 字库一致。光栅化复用主字体的多档分辨率
+机制（`djui_modern_font_atlas_raster_tier()`：同一档位表、1.25x 超采样、小字号
+汉字光栅下限 40px、`font_raster_boost_cjk`），按屏幕物理像素字号取档，绘制时
+以双线性缩小采样。字格几何仍是 16px em、基线在格顶下 14px，排版与字号不变。
 
 ### 字形纹理
 
@@ -297,7 +317,8 @@ DJUI 按名义字格计算纹理裁剪比例：
 - 下一个字符继续沿用上一字符的结束指针，避免跨字符串误配对。
 
 Windows 的非 BMP 输入经 `gfx_dxgi_on_text_input()` 合并 UTF-16 代理对，再按
-UTF-8 发送给 DJUI。`djui_unicode_accepts()` 放行模块图集支持的 Emoji 和国旗。
+UTF-8 发送给 DJUI。`djui_unicode_accepts()` 放行模块能够渲染的字符：Emoji 和
+国旗，以及矢量字体链中有字形的码点（含 U+4E00-U+9FFF CJK 统一表意文字）。
 
 ## 配置
 
@@ -347,9 +368,15 @@ python src/pc/djui_modern/tools/make_subset_font.py \
 python src/pc/djui_modern/tools/make_subset_font.py \
   build/SourceHanSansSC-Regular.otf \
   src/pc/djui_modern/font/SourceHanSansSC-Subset.otf \
-  --han gb2312 \
-  --glyph-source src/pc/djui/cn_glyphs.h \
+  --han cjk \
   --exclude-font src/pc/djui_modern/font/RobotoCondensed-Subset.ttf
+
+# sm64iquedx 接口字体：只保留全角汉字与白名单里的 20 个全角符号
+python src/pc/djui_modern/tools/make_subset_font.py \
+  <WenYuanRoundedSC-Regular.otf> \
+  src/pc/djui_modern/font/WenYuanRoundedSC-Subset.otf \
+  --fullwidth-only \
+  --symbols-file src/pc/djui_modern/font/iquedx-symbols.txt
 
 # 转换为 C 头文件
 python src/pc/djui_modern/tools/make_font_c.py \
@@ -361,6 +388,11 @@ python src/pc/djui_modern/tools/make_font_c.py \
   src/pc/djui_modern/font/SourceHanSansSC-Subset.otf \
   src/pc/djui_modern/djui_modern_font_cjk_data.h \
   sDjuiModernCjkFont DJUI_MODERN_CJK_FONT
+
+python src/pc/djui_modern/tools/make_font_c.py \
+  src/pc/djui_modern/font/WenYuanRoundedSC-Subset.otf \
+  src/pc/djui_modern/djui_modern_font_iquedx_data.h \
+  sDjuiModernIqueDxFont DJUI_MODERN_IQUEDX_FONT
 
 # Emoji 和国旗图集
 python src/pc/djui_modern/tools/make_emoji_atlas.py \
@@ -439,7 +471,7 @@ sh install.sh --android --root /path/to/android-tree --no-submodule --dry-run
 - 普通控件的下伸字母和汉字不会被垂直裁掉。
 - 滑条填充位于边框内沿，左右圆角与边框内沿一致，右端为垂直截面。
 - 浮点配置滑条显示整数原值，说明面板显示对应的单位换算。
-- 输入框可以输入中文、Emoji 和国旗。
+- 输入框可以输入中文（含 U+4E00-U+9FFF CJK 统一表意文字）、Emoji 和国旗。
 - 崩溃界面仍使用原版等宽字体。
 - 桌面和 Android 补丁均无失败项。
 
@@ -448,7 +480,9 @@ sh install.sh --android --root /path/to/android-tree --no-submodule --dry-run
 - 圆角半径受 `RRECT_MAX_RADIUS` 和控件短边限制。
 - 字形纹理最长边为 512，单字形不能继续提高分辨率。
 - 字形纹理总预算为 128 MiB，超出后不再光栅化新字形。
-- 内嵌中文字体是 GB2312 子集，生僻字需要外部完整字体。
+- 内嵌中文字体覆盖 CJK 统一表意文字（扩展 A 与基本区）、假名、中文标点和全角形式；
+  扩展 B 及以后的码点需要外部完整字体。
+- sm64iquedx 接口字体只保留 CJK 统一表意文字（扩展 A 与基本区）、日语假名（U+3040-U+30FF）和 `font/iquedx-symbols.txt` 中的 20 个全角符号；ASCII、全角拉丁字母/数字、半角片假名及其他符号不在其中。
 - Emoji 和国旗来自固定离线图集，新增字符需要重新生成数据头文件。
 - Android 构建需要完整的 Android 分支和对应工具链。
 - `show_stats` 会输出较多日志，只用于诊断。

@@ -591,6 +591,22 @@ static bool path_is_font(const char* p) {
     return (strcasecmp(ext, ".ttf") == 0) || (strcasecmp(ext, ".otf") == 0);
 }
 
+/* 文件名（去扩展名）是否以 _iquedx 结尾：这是 sm64iquedx 接口专用字体。 */
+static bool path_has_iquedx_suffix(const char* path) {
+    if (path == NULL || !path_is_font(path)) { return false; }
+    const char* base = path;
+    for (const char* s = path; *s != '\0'; s++) {
+        if (*s == '/' || *s == '\\') { base = s + 1; }
+    }
+    const size_t len = strlen(base);
+    if (len < 5) { return false; }
+    const size_t stemLen = len - 4;
+    static const char kSuffix[] = "_iquedx";
+    const size_t suffixLen = sizeof(kSuffix) - 1;
+    if (stemLen < suffixLen) { return false; }
+    return strncasecmp(base + stemLen - suffixLen, kSuffix, suffixLen) == 0;
+}
+
 typedef struct {
     char best[SYS_MAX_PATH];   // 名字最小的那个候选
     bool found;
@@ -598,7 +614,8 @@ typedef struct {
 
 static bool font_scan_cb(void* user, const char* path) {
     FontScan* s = (FontScan*)user;
-    if (path_is_font(path) && (!s->found || strcmp(path, s->best) < 0)) {
+    if (!path_is_font(path) || path_has_iquedx_suffix(path)) { return true; }
+    if (!s->found || strcmp(path, s->best) < 0) {
         snprintf(s->best, sizeof(s->best), "%s", path);
         s->found = true;
     }
@@ -991,6 +1008,33 @@ static s32 bucket_index_for_em(f32 em) {
         if ((f32)kRasterBuckets[i] >= want) { return i; }
     }
     return BUCKET_COUNT - 1;
+}
+
+/*
+ * 供 sm64iquedx 接口等外部字形渲染复用同一套字号分档规则：
+ *   · emPixels 为屏幕上 em 的物理像素高度（320x240 逻辑像素 × 窗口高度比）；
+ *   · 小字号汉字有光栅下限（kSmallCjkMinRasterEm），避免密集笔画粘连；
+ *   · 档位取第一个不小于 em × kGlyphSupersample 的值，始终超采样。
+ */
+s32 djui_modern_font_atlas_raster_tier(u32 cp, f32 emPixels) {
+    f32 em = emPixels;
+    if (em < 1.0f) { em = 1.0f; }
+    if (em > 4096.0f) { em = 4096.0f; }
+    if (codepoint_is_cjk(cp) && em < kSmallCjkMinRasterEm) {
+        em = kSmallCjkMinRasterEm;
+    }
+    return bucket_index_for_em(em);
+}
+
+/* 档位对应的光栅 em 基准像素：档位 em × font_raster_boost_cjk。 */
+f32 djui_modern_font_atlas_tier_raster_em(s32 tier, u32 cp) {
+    if (tier < 0 || tier >= BUCKET_COUNT) { return 0.0f; }
+    const f32 boost = codepoint_is_cjk(cp) ? gDjuiModernConfig.fontRasterBoostCJK : 1.0f;
+    return (f32)kRasterBuckets[tier] * boost;
+}
+
+s32 djui_modern_font_atlas_tier_count(void) {
+    return BUCKET_COUNT;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1453,25 +1497,30 @@ bool djui_modern_emoji_available(const char* c) {
 /*
  * djui_unicode_valid_char() 的接管钩子（原版侧是弱空兜底，见 djui_unicode.c）。
  *
- * 原版只接受 sCharMap 中的字形，该表不包含模块新增的 Emoji 和国旗字符。
- * 此处放行模块能够渲染的字符，判定与渲染端保持一致：
+ * 原版只接受 sCharMap 中的字形，该表不包含模块新增的 Emoji、国旗字符，
+ * 也不包含矢量字体子集里的中日韩统一表意文字（CJK Unified Ideographs）
+ * 等码点。此处放行模块能够渲染的字符，判定与渲染端保持一致：
  *   · 国旗：两个 Regional Indicator 都通过校验后才接受；
- *   · Emoji：使用 djui_modern_emoji_available() 判断。
- * 图集未就绪或配置为原版 Emoji 时返回 false，保持原版行为。
+ *   · Emoji：使用 djui_modern_emoji_available() 判断；
+ *   · 矢量字体：字体链里有该码点的字形即可接受。
+ * 图集未就绪时返回 false，保持原版行为。
  */
 bool djui_modern_unicode_accepts(const char* text) {
-#if defined(DJUI_MODERN_EMOJI_COUNT)
     if (text == NULL || *text == '\0') { return false; }
-    if (!gDjuiModernConfig.emojiModern) { return false; }
+
     s32 bytes = 1;
     const u32 cp = djui_modern_font_utf8_decode(text, &bytes);
     if (cp == 0) { return false; }
-    if (cp >= RI_FIRST && cp <= RI_LAST) { return true; }   // 国旗（Regional Indicator）
-    return djui_modern_emoji_available(text);               // 现代 emoji 图集
-#else
-    (void)text;
-    return false;
+
+#if defined(DJUI_MODERN_EMOJI_COUNT)
+    if (gDjuiModernConfig.emojiModern) {
+        if (cp >= RI_FIRST && cp <= RI_LAST) { return true; }   // 国旗（Regional Indicator）
+        if (djui_modern_emoji_available(text)) { return true; } // 现代 emoji 图集
+    }
 #endif
+
+    // 矢量字体链能渲染的字符（含 U+4E00-U+9FFF 中日韩统一表意文字）
+    return sReady && font_face_for(cp) >= 0;
 }
 
 #if defined(DJUI_MODERN_EMOJI_COUNT)

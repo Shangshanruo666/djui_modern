@@ -21,6 +21,7 @@ and `DjuiBase.type` control-category metadata.
 | `djui_modern_rrect.c` | Rounded outlines, mask, vertex pool, display lists |
 | `djui_modern_font.c` | `DjuiFont` adapters and font-slot installation |
 | `djui_modern_font_atlas.c` | TTF/OTF rasterization, glyph textures, Emoji, flags |
+| `djui_modern_iquedx.c` | sm64iquedx Chinese font-library interface (tiered raster and rendering) |
 | `djui_modern_config.c` | Configuration loading, settings-panel I/O, and default-file maintenance |
 | `djui_modern_settings.c` | Settings panel built from native DJUI controls |
 | `djui_modern_lang.c` | Module language-table lookup |
@@ -91,6 +92,7 @@ No hook declarations are added to upstream headers.
 | Lifecycle | `djui_modern_init` / `pre_render` / `post_render` / `shutdown` | Module state and DJUI integration |
 | Font adapter | `djui_modern_font_*` | Install, query, and restore font slots |
 | Font backend | `djui_modern_font_atlas_*` | Rasterization, metrics, textures, glyph output |
+| sm64iquedx interface | `djui_modern_iquedx_*` | Tiered glyph rasterization and rendering (16px cell) |
 | Rounded rectangles | `djui_modern_rrect_*` | Geometry, mask, borders, display lists |
 | Configuration | `djui_modern_config_load` / `djui_modern_config_read` / `djui_modern_config_save` | Startup load, panel read, and save |
 | Settings panel | `djui_modern_settings_button_create` / `djui_modern_settings_create` | Create the localized entry, controls, and write the configuration file |
@@ -98,6 +100,25 @@ No hook declarations are added to upstream headers.
 
 Only the font adapter may mutate `gDjuiFonts`. The main module does not access
 glyph textures or font tables directly.
+
+## sm64iquedx interface
+
+`djui_modern_iquedx.h` exposes a Chinese font-library interface to sm64iquedx:
+`djui_modern_iquedx_available()`, `djui_modern_iquedx_code_for_cp()`,
+`djui_modern_iquedx_cp_for_code()`, plus `djui_modern_iquedx_render_char()`
+(cursor-matrix path) and `djui_modern_iquedx_render_rect()` (screen-space path),
+which let djui_modern draw the glyphs itself.
+
+Glyphs are rasterized from the embedded `WenYuanRoundedSC-Subset.otf`. If a
+`.ttf`/`.otf` file whose base name ends with `_iquedx` exists in a font
+directory (`djui_modern/` or the game root), that font goes first in the chain
+and unsupported glyphs fall back to the embedded WenYuan font. Rasterization reuses the main font's multi-tier mechanism (same bucket
+table, 1.25x supersampling, small-CJK raster floor, and `font_raster_boost_cjk`),
+picks the tier from the physical screen em, and downsamples with bilinear
+filtering; the cell geometry stays 16px em with the baseline 14px below the cell
+top, so sm64iquedx layout and glyph size are unchanged. Codes start at
+`DJUI_MODERN_IQUEDX_CODE_BASE` (0x1000) in ascending codepoint order, matching
+the sm64iquedx Unifont code range.
 
 ## Data flow
 

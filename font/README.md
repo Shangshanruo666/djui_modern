@@ -2,17 +2,18 @@
 
 本目录保存 djui_modern 的内嵌字体文件和授权信息。运行期字体数据位于
 `djui_modern_font_latin_data.h`、`djui_modern_font_cjk_data.h`、
-`djui_modern_font_star_data.h`、`djui_modern_emoji_data.h` 和
-`djui_modern_flag_data.h`。
+`djui_modern_font_star_data.h`、`djui_modern_font_iquedx_data.h`、
+`djui_modern_emoji_data.h` 和 `djui_modern_flag_data.h`。
 
 ## 内嵌资源
 
 | 用途 | 文件 | 内容 | 授权 |
 | --- | --- | --- | --- |
-| 西文与通用标点 | `RobotoCondensed-Subset.ttf` | 17 KB，138 个字形，129 个映射码点 | SIL OFL 1.1 |
-| 中文字形补充 | `SourceHanSansSC-Subset.otf` | 1.78 MB，6964 个字形，6930 个映射码点 | SIL OFL 1.1 |
+| 西文与通用标点 | `RobotoCondensed-Subset.ttf` | 122 KB，1317 个字形，922 个映射码点 | SIL OFL 1.1 |
+| 中文字形补充 | `SourceHanSansSC-Subset.otf` | 12.75 MB，46926 个字形，27987 个映射码点 | SIL OFL 1.1 |
+| sm64iquedx 接口字体 | `WenYuanRoundedSC-Subset.otf` | 10.45 MB，27961 个字形，27788 个映射码点（全角汉字、假名 + 20 个全角符号） | SIL OFL 1.1 |
 | 星星 | `Power Star.otf` | 2 KB，2 个字形，1 个映射码位（U+007F） | SIL OFL 1.1 |
-| Emoji 源字体 | `Noto-3D-128-Subset.ttf` | 14 MB，461 个字形，位图数据 | SIL OFL 1.1 |
+| Emoji 源字体 | `Noto-3D-128-Subset.ttf` | 13.4 MB，461 个字形，位图数据 | SIL OFL 1.1 |
 | 国旗源字体 | `Noto-3D-128-flagsonly-Subset.ttf` | 6.9 MB，279 个字形，位图数据 | SIL OFL 1.1 |
 | 彩色 Emoji | `djui_modern_emoji_data.h` | 512×512 PNG 图集，179 个条目 | SIL OFL 1.1 |
 | 国旗 | `djui_modern_flag_data.h` | 512×512 PNG 图集，251 个条目 | SIL OFL 1.1 |
@@ -35,21 +36,61 @@ Roboto Condensed 负责西文和通用标点。Source Han Sans SC 只保留 Robo
 U+007F，是该码位的唯一来源。
 
 外部字体位于字体链首位，内嵌字体继续提供缺字回退。包含完整汉字的外部字体
-会优先命中自身字形，不需要修改内嵌字体。
+会优先命中自身字形，不需要修改内嵌字体。文件名（去扩展名）以 `_iquedx` 结尾的
+字体不参与该字体链扫描，只用于替换 sm64iquedx 接口字体（见下一节）。
 
 ## 中文字符范围
 
-Source Han Sans SC 子集从以下字符集合生成：
+内嵌字体子集按 `make_subset_font.py` 的 `CHARSET_RANGES` 区段表收录：
 
-- `src/pc/djui/cn_glyphs.h` 中的全部游戏字符。
-- GB2312 编码区中的标点和符号。
-- GB2312 全部汉字，6763 个字符。
+| 区段 | 内容 |
+| --- | --- |
+| U+0020-U+007E | ASCII 可见区 |
+| U+0080-U+00FF | Latin-1 Supplement |
+| U+0100-U+017F | Latin Extended-A |
+| U+0180-U+024F | Latin Extended-B |
+| U+0400-U+04FF | Cyrillic |
+| U+0500-U+052F | Cyrillic Supplement |
+| U+2000-U+206F | General Punctuation |
+| U+3000-U+303F | CJK 标点及全角空格 |
+| U+3040-U+30FF | 平假名与片假名 |
+| U+3400-U+4DBF | CJK 统一表意文字扩展 A |
+| U+4E00-U+9FFF | CJK 统一表意文字（CJK Unified Ideographs） |
+| U+FF01-U+FF5E | 全角形式常用子集 |
+| U+FF66-U+FF9D | 半角片假名 |
 
-生成器直接解析该字表。生成时排除 Roboto Condensed 子集的全部 129 个映射码点，
-最终中文子集包含 6930 个映射码点和 6964 个字形。
+`--han cjk` 即对应表中的扩展 A 与基本区。Source Han Sans SC 子集在收录后排除
+Roboto Condensed 已有的映射码点，最终为 27987 个映射码点和 46926 个字形。
+`djui_modern_unicode_accepts()` 放行矢量字体链中确实有字形的码点（包括上述
+全部统一表意文字），不再局限于 GB2312 字表。
 
-超出该范围的字符使用回退字形。需要生僻字时，可通过 `font_path` 指定完整字体，
-或将字体放入上述外部字体目录。
+## sm64iquedx 接口字体
+
+`WenYuanRoundedSC-Subset.otf` 是 sm64iquedx 中文字库的接口字体。码点与字形码
+一一对应，字形码从 `DJUI_MODERN_IQUEDX_CODE_BASE`（0x1000）起按码点升序编号，
+与 sm64iquedx 的 Unifont 码段一致。字形由 djui_modern 光栅化并绘制
+（`djui_modern_iquedx_render_char()` / `djui_modern_iquedx_render_rect()`），
+沿用主字体的多档分辨率机制：同一档位表、1.25x 超采样、小字号汉字光栅下限
+与 `font_raster_boost_cjk`，按屏幕物理像素字号取档，绘制时双线性缩小采样。
+字格几何仍是 16px em、基线在格顶下 14px，排版与字号不变。
+
+该字体的子集（`--fullwidth-only` + `--symbols-file font/iquedx-symbols.txt`）
+只保留 `CHARSET_RANGES` 范围内的 CJK 全角汉字（统一表意文字扩展 A 与基本区，
+共 27584 字）、日语假名（U+3040-U+30FF，平假名 90 + 片假名 94），以及
+`iquedx-symbols.txt` 列出的 20 个全角符号：
+
+```text
+— （ ） ； ： ‘ ’ “ ” ？ 《 》 ， 。 … ！ 『 』 「 」
+```
+
+ASCII、全角拉丁字母与全角数字、半角片假名、其他符号均不在其中，
+留给 sm64iquedx 自己的窄字形/别名回退。最终为 27788 个映射码点和
+27961 个字形。
+
+运行期在 `djui_modern/` 与游戏根目录中查找文件名（去扩展名）以 `_iquedx`
+结尾的 `.ttf`/`.otf` 字体；找到时它作为接口字体链首位，遇到其不支持的字形
+回退到内嵌 WenYuan（内嵌子集始终作为最后回退加载），否则直接使用内嵌子集。
+替换字体不参与 DJUI 主字体链。
 
 ## Emoji 与国旗
 
@@ -88,12 +129,26 @@ python src/pc/djui_modern/tools/make_subset_font.py \
 python src/pc/djui_modern/tools/make_subset_font.py \
   build/SourceHanSansSC-Regular.otf \
   src/pc/djui_modern/font/SourceHanSansSC-Subset.otf \
-  --han gb2312 \
-  --glyph-source src/pc/djui/cn_glyphs.h \
+  --han cjk \
   --exclude-font src/pc/djui_modern/font/RobotoCondensed-Subset.ttf
 ```
 
 生成器会读取 Roboto 的 cmap，并从中文候选字符中移除相同的码点。
+
+### WenYuan Rounded SC（sm64iquedx 接口）
+
+```sh
+python src/pc/djui_modern/tools/make_subset_font.py \
+  <WenYuanRoundedSC-Regular.otf> \
+  src/pc/djui_modern/font/WenYuanRoundedSC-Subset.otf \
+  --fullwidth-only \
+  --symbols-file src/pc/djui_modern/font/iquedx-symbols.txt
+```
+
+`--fullwidth-only` 只保留 `CHARSET_RANGES` 范围内步进宽度等于 em 的全角字形；
+未指定 `--symbols-file` 时收录其中全部全角字符（含全角拉丁字母、数字、假名等）。
+`--symbols-file` 仅用于生成 sm64iquedx 专用字体：汉字与日语假名照常收录，其余
+非汉字限定为清单中的 20 个全角符号（`font/iquedx-symbols.txt`，每行一个字符）。
 
 ### Power Star
 
@@ -118,6 +173,11 @@ python src/pc/djui_modern/tools/make_font_c.py \
   src/pc/djui_modern/font/SourceHanSansSC-Subset.otf \
   src/pc/djui_modern/djui_modern_font_cjk_data.h \
   sDjuiModernCjkFont DJUI_MODERN_CJK_FONT
+
+python src/pc/djui_modern/tools/make_font_c.py \
+  src/pc/djui_modern/font/WenYuanRoundedSC-Subset.otf \
+  src/pc/djui_modern/djui_modern_font_iquedx_data.h \
+  sDjuiModernIqueDxFont DJUI_MODERN_IQUEDX_FONT
 ```
 
 生成器使用 UTF-8 输出头文件，并写入字体文件大小和 SHA-256 摘要。
