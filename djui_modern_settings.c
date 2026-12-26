@@ -21,6 +21,7 @@ static unsigned int sFontCjkBoost;
 static unsigned int sTextScale;
 static unsigned int sEmojiChoice;
 static unsigned int sLigatureChoice;
+static unsigned int sLigatureIqChoice;
 static char sFontPath[DJUI_MODERN_FONT_PATH_MAX];
 static bool sFontSlots[DJUI_MODERN_FONT_SLOT_COUNT];
 static char sStatusMessage[256];
@@ -29,7 +30,7 @@ static struct DjuiText* sDetailText = NULL;
 static struct DjuiText* sDetailTitle = NULL;
 static struct DjuiThreePanel* sDetailPanel = NULL;
 static struct DjuiInputbox* sFontPathInput = NULL;
-static struct DjuiBase* sRowBase[25];
+static struct DjuiBase* sRowBase[26];
 static struct DjuiBase* sFontSlotBase[DJUI_MODERN_FONT_SLOT_COUNT];
 
 enum SliderField {
@@ -91,6 +92,7 @@ static const struct SettingRow kRows[] = {
     { "font_native_metrics", "FONT_NATIVE_METRICS", SETTING_BOOL, 0, 0, 0 },
     { "font_fallback_kerning", "FONT_FALLBACK_KERNING", SETTING_BOOL, 0, 0, 0 },
     { "font_ligatures", "FONT_LIGATURES", SETTING_LIGATURE, 0, 0, 0 },
+    { "font_ligatures_iquedx", "FONT_LIGATURES_IQ", SETTING_LIGATURE, 0, 0, 0 },
     { "font_slots", "FONT_SLOTS", SETTING_SLOT, 0, 0, 0 },
     { "emoji", "EMOJI", SETTING_EMOJI, 0, 1, 0 },
     { "text_scale", "TEXT_SCALE", SETTING_FLOAT, 0.5f, 2.0f, 1 },
@@ -318,7 +320,19 @@ static void settings_row_create(struct DjuiBase* list, size_t index) {
             free(choices[2]);
             break;
         }
-        case 19:
+        case 19: {
+            char* choices[3];
+            choices[0] = djui_modern_lang_get("LIGATURE_OFF");
+            choices[1] = djui_modern_lang_get("LIGATURE_STANDARD");
+            choices[2] = djui_modern_lang_get("LIGATURE_ALL");
+            base = &djui_selectionbox_create(list, label, choices, 3,
+                                             &sLigatureIqChoice, NULL)->base;
+            free(choices[0]);
+            free(choices[1]);
+            free(choices[2]);
+            break;
+        }
+        case 20:
             for (u8 slot = 0; slot < DJUI_MODERN_FONT_SLOT_COUNT; slot++) {
                 struct DjuiCheckbox* checkbox = djui_checkbox_create(
                     list, kFontSlotLabels[slot], &sFontSlots[slot],
@@ -329,7 +343,7 @@ static void settings_row_create(struct DjuiBase* list, size_t index) {
                                              setting_detail_hide);
             }
             return;
-        case 20: {
+        case 21: {
             char* choices[2];
             choices[0] = djui_modern_lang_get("EMOJI_MODERN");
             choices[1] = djui_modern_lang_get("EMOJI_VANILLA");
@@ -339,19 +353,19 @@ static void settings_row_create(struct DjuiBase* list, size_t index) {
             free(choices[1]);
             break;
         }
-        case 21:
+        case 22:
             base = &djui_slider_create(list, label, &sTextScale, 50, 200,
                                        NULL)->base;
             break;
-        case 22:
+        case 23:
             base = &djui_checkbox_create(list, label, &sDraft.fontPlayerList,
                                          settings_checkbox_value_changed)->base;
             break;
-        case 23:
+        case 24:
             base = &djui_checkbox_create(list, label, &sDraft.fontModDescription,
                                          settings_checkbox_value_changed)->base;
             break;
-        case 24:
+        case 25:
             base = &djui_checkbox_create(list, label, &sDraft.showStats,
                                          settings_checkbox_value_changed)->base;
             break;
@@ -403,6 +417,7 @@ static void draft_to_controls(void) {
     sSliderAlpha = sDraft.sliderAlpha;
     sEmojiChoice = sDraft.emojiModern ? 0 : 1;
     sLigatureChoice = (sDraft.fontLigatures <= 2) ? sDraft.fontLigatures : 1;
+    sLigatureIqChoice = (sDraft.fontLigaturesIquedx <= 2) ? sDraft.fontLigaturesIquedx : 1;
     snprintf(sFontPath, sizeof(sFontPath), "%s", sDraft.fontPath);
     memset(sFontSlots, 0, sizeof(sFontSlots));
     for (u8 i = 0; i < sDraft.fontSlotCount; i++) {
@@ -426,6 +441,7 @@ static void draft_from_controls(void) {
     sDraft.sliderAlpha = (u8)sSliderAlpha;
     sDraft.emojiModern = (sEmojiChoice == 0);
     sDraft.fontLigatures = (u8)((sLigatureChoice <= 2) ? sLigatureChoice : 1);
+    sDraft.fontLigaturesIquedx = (u8)((sLigatureIqChoice <= 2) ? sLigatureIqChoice : 1);
     snprintf(sDraft.fontPath, sizeof(sDraft.fontPath), "%s", sFontPath);
     sDraft.fontSlotCount = 0;
     for (u8 i = 0; i < DJUI_MODERN_FONT_SLOT_COUNT; i++) {

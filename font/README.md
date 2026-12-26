@@ -9,8 +9,8 @@
 
 | 用途 | 文件 | 内容 | 授权 |
 | --- | --- | --- | --- |
-| 西文与通用标点 | `RobotoCondensed-Subset.ttf` | 122 KB，1317 个字形，922 个映射码点 | SIL OFL 1.1 |
-| 中文字形补充 | `SourceHanSansSC-Subset.otf` | 12.75 MB，46926 个字形，27987 个映射码点 | SIL OFL 1.1 |
+| 西文与通用标点 | `RobotoCondensed-Subset.ttf` | 116 KB，1248 个字形，853 个映射码点 | SIL OFL 1.1 |
+| 中文字形补充 | `SourceHanSansSC-Subset.otf` | 12.75 MB，46973 个字形，28019 个映射码点 | SIL OFL 1.1 |
 | sm64iquedx 接口字体 | `WenYuanRoundedSC-Subset.otf` | 10.45 MB，27961 个字形，27788 个映射码点（全角汉字、假名 + 20 个全角符号） | SIL OFL 1.1 |
 | 星星 | `Power Star.otf` | 2 KB，2 个字形，1 个映射码位（U+007F） | SIL OFL 1.1 |
 | Emoji 源字体 | `Noto-3D-128-Subset.ttf` | 13.4 MB，461 个字形，位图数据 | SIL OFL 1.1 |
@@ -59,8 +59,11 @@ U+007F，是该码位的唯一来源。
 | U+FF01-U+FF5E | 全角形式常用子集 |
 | U+FF66-U+FF9D | 半角片假名 |
 
-`--han cjk` 即对应表中的扩展 A 与基本区。Source Han Sans SC 子集在收录后排除
-Roboto Condensed 已有的映射码点，最终为 27987 个映射码点和 46926 个字形。
+`--han cjk` 即对应表中的扩展 A 与基本区。生成规则：全角标点（U+2000-U+206F /
+U+3000-U+303F / U+FF01-U+FF5E 中的标点类字符，不含全角字母、数字与符号）必须由
+思源黑体生成——Roboto 子集用 `--drop-fullwidth-punct` 丢弃全角标点，思源黑体
+子集用 `--exclude-font` 时自动保留全角标点。Source Han Sans SC 子集最终为
+28019 个映射码点和 46973 个字形，并保留 `ccmp` 的 `——` / `――` 连字规则。
 `djui_modern_unicode_accepts()` 放行矢量字体链中确实有字形的码点（包括上述
 全部统一表意文字），不再局限于 GB2312 字表。
 
@@ -87,9 +90,12 @@ ASCII、全角拉丁字母与全角数字、半角片假名、其他符号均不
 留给 sm64iquedx 自己的窄字形/别名回退。最终为 27788 个映射码点和
 27961 个字形。
 
-接口字体支持 OpenType 连字（由配置项 `font_ligatures` 控制，默认仅标准）：
+接口字体支持 OpenType 连字（由配置项 `font_ligatures_iquedx` 控制，默认仅标准）：
 文渊圆体的 `liga` 把 `——` 合成为 2em 连字号，`dlig` 的 `！！`/`？？` 仅在“全部”
-启用；连字字形占用被替换码点原有的字格数，排版不变。
+启用。接口字体的所有字符按“一个全角字符 = 一个 16px 字格”的网格排版，字格数
+由字形 advance 四舍五入得到（至少 1 格）；连字不再保持被替换码点的数量，而是
+按连字字形自身的 advance 占用整数个全角字格（`——` 占 2 格，`！！`/`？？` 合成后
+占 1 格）。
 
 运行期在 `djui_modern/` 与游戏根目录中查找文件名（去扩展名）以 `_iquedx`
 结尾的 `.ttf`/`.otf` 字体；找到时它作为接口字体链首位，遇到其不支持的字形
@@ -122,8 +128,10 @@ Vtx.tc 使用 S10.5 定点坐标，单张图集的边长上限为 512。Emoji �
 python src/pc/djui_modern/tools/make_subset_font.py \
   build/RobotoCondensed-Regular.ttf \
   src/pc/djui_modern/font/RobotoCondensed-Subset.ttf \
-  --han none
+  --han none --drop-fullwidth-punct
 ```
+
+`--drop-fullwidth-punct` 丢弃全角标点，使其由思源黑体提供。
 
 ### Source Han Sans SC
 
@@ -137,7 +145,8 @@ python src/pc/djui_modern/tools/make_subset_font.py \
   --exclude-font src/pc/djui_modern/font/RobotoCondensed-Subset.ttf
 ```
 
-生成器会读取 Roboto 的 cmap，并从中文候选字符中移除相同的码点。
+生成器会读取 Roboto 的 cmap，并从中文候选字符中移除相同的码点；全角标点
+（规则见上）不会被排除，始终由思源黑体提供。
 
 ### WenYuan Rounded SC（sm64iquedx 接口）
 

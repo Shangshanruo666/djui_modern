@@ -10,7 +10,7 @@
  * font_raster_boost_cjk），字形纹理按档位缓存，绘制时双线性缩小采样。
  * 字格几何与 sm64iquedx 的 16x16 字格完全一致，排版与字号不变。
  *
- * OpenType 连字：按配置 "font_ligatures" 解析 GSUB 连字规则（与主字体共用
+ * OpenType 连字：按配置 "font_ligatures_iquedx" 解析 GSUB 连字规则（与主字体共用
  * djui_modern_ligature 引擎），连字字形占用被替换码点原有的字格数，
  * sm64iquedx 的排版与字距保持不变。
  */
@@ -81,6 +81,7 @@ typedef struct {
     u8*  data;
     u32  dataSize;
     char name[300];
+    f32  unitsPerEm;
     DjuiModernLigatureTable* ligature;
     u16* ligCodes;    // [ligature->count] 规则下标 -> 连字字形码（0 = 不可达）
 } IquedxFace;
@@ -98,6 +99,7 @@ static bool sReady = false;
 
 static u32* sCps = NULL;        // 升序码点表（字体链并集）
 static u8*  sCpFace = NULL;     // [sCount] 每个码点由字体链里哪个 face 提供
+static u8*  sCpCells = NULL;    // [sCount] 每个码点占用的全角字格数（按字形 advance 取整）
 static u32  sCount = 0;
 static IquedxGlyph** sSets = NULL;  // [sCount] 每个码点按档位惰性分配
 
@@ -159,6 +161,13 @@ static bool iquedx_add_face_data(u8* data, u32 size, const char* name) {
     }
     face->data = data;
     face->dataSize = size;
+    {
+        const s32 upemOff = face->font.head + 18;
+        u32 upem = (upemOff + 2 <= (s32)size)
+                 ? (u32)(((u32)data[upemOff] << 8) | (u32)data[upemOff + 1]) : 0;
+        if (upem < 16 || upem > 16384) { upem = 1000; }
+        face->unitsPerEm = (f32)upem;
+    }
     face->ligature = djui_modern_ligature_build(data, size, offset);
     snprintf(face->name, sizeof(face->name), "%s", (name != NULL) ? name : "embedded");
     sFaceCount++;
@@ -260,6 +269,22 @@ static bool iquedx_build_cps(void) {
         }
     }
     sCount = n;
+
+    // 全角字格网格：每个字符占用的字格数 = 字形 advance 四舍五入到全角字格（至少 1 格）。
+    sCpCells = (u8*)malloc((size_t)sCount);
+    if (sCpCells == NULL) { return false; }
+    for (u32 i = 0; i < sCount; i++) {
+        const s32 face = (s32)sCpFace[i];
+        const f32 upem = (sFaces[face].unitsPerEm > 0.0f) ? sFaces[face].unitsPerEm : 1000.0f;
+        const s32 gi = stbtt_FindGlyphIndex(&sFaces[face].font, (s32)sCps[i]);
+        s32 adv = 0, lsb = 0;
+        if (gi > 0) { stbtt_GetGlyphHMetrics(&sFaces[face].font, gi, &adv, &lsb); }
+        const f32 em = (f32)adv / upem;
+        s32 cells = (s32)(em + 0.5f);
+        if (cells < 1) { cells = 1; }
+        if (cells > 255) { cells = 255; }
+        sCpCells[i] = (u8)cells;
+    }
     return true;
 }
 
@@ -345,12 +370,21 @@ static bool iquedx_build_ligatures(void) {
             }
             if (!ok) { continue; }
 
+            // 连字不再要求保持被替换码点的数量：按连字字形自身的 advance
+            // 四舍五入到全角字格，保持全角字格网格对齐。
+            const f32 upem = (sFaces[f].unitsPerEm > 0.0f) ? sFaces[f].unitsPerEm : 1000.0f;
+            s32 adv = 0, lsb = 0;
+            stbtt_GetGlyphHMetrics(&sFaces[f].font, (s32)rule->ligGlyph, &adv, &lsb);
+            s32 cells = (s32)((f32)adv / upem + 0.5f);
+            if (cells < 1) { cells = 1; }
+            if (cells > 255) { cells = 255; }
+
             const u16 code = (u16)(IQUEDX_LIG_CODE_BASE + sLigCount);
             IquedxLigature* lig = &sLigs[sLigCount++];
             lig->firstCp = (u16)firstCp;
             lig->ligGlyph = rule->ligGlyph;
             lig->face = (u8)f;
-            lig->cells = rule->compCount;
+            lig->cells = (u8)cells;
             sFaces[f].ligCodes[r] = code;
         }
 
@@ -390,6 +424,8 @@ static void iquedx_free_state(void) {
     sCps = NULL;
     free(sCpFace);
     sCpFace = NULL;
+    free(sCpCells);
+    sCpCells = NULL;
     sCount = 0;
 
     for (s32 f = 0; f < sFaceCount; f++) {
@@ -503,9 +539,14 @@ u32 djui_modern_iquedx_cp_for_code(u16 code) {
 }
 
 u8 djui_modern_iquedx_code_cells(u16 code) {
-    if (sReady && code >= IQUEDX_LIG_CODE_BASE) {
+    if (!sReady) { return 1; }
+    if (code >= IQUEDX_LIG_CODE_BASE) {
         const u32 index = (u32)code - IQUEDX_LIG_CODE_BASE;
-        if (index < sLigCount) { return sLigs[index].cells; }
+        return (index < sLigCount) ? sLigs[index].cells : 1;
+    }
+    if (code >= IQUEDX_CODE_BASE) {
+        const u32 index = (u32)code - IQUEDX_CODE_BASE;
+        if (index < sCount && sCpCells != NULL) { return sCpCells[index]; }
     }
     return 1;
 }
@@ -513,7 +554,7 @@ u8 djui_modern_iquedx_code_cells(u16 code) {
 u16 djui_modern_iquedx_ligature_for_text(const char* text, s32* consumedBytes) {
     if (consumedBytes != NULL) { *consumedBytes = 0; }
     if (!sReady || text == NULL || *text == '\0') { return 0; }
-    const u8 mode = gDjuiModernConfig.fontLigatures;
+    const u8 mode = gDjuiModernConfig.fontLigaturesIquedx;
     if (mode == DJUI_MODERN_LIGATURE_OFF) { return 0; }
 
     u16 glyphs[DJUI_MODERN_LIGATURE_MAX_COMPS];
@@ -522,6 +563,10 @@ u16 djui_modern_iquedx_ligature_for_text(const char* text, s32* consumedBytes) {
     s32 face = -1;
     s32 n = 0;
 
+    /*
+     * 连字必须由实际渲染这些字符的字体决定：首字符由哪个字体显示，
+     * 就只查该字体的 GSUB 表，并要求后续字符也属于同一字体。
+     */
     for (s32 i = 0; i < DJUI_MODERN_LIGATURE_MAX_COMPS; i++) {
         if (*p == '\0') { break; }
         s32 b = 1;

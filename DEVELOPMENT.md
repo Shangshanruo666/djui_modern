@@ -330,18 +330,29 @@ UTF-8 发送给 DJUI。`djui_unicode_accepts()` 放行模块能够渲染的字�
 - `all`：在标准之上增加 `dlig`、`hlig`。
 - `off`：不启用连字。
 
-主字体链中，命中的连字规则用合成字形键（face + glyph ID）加入字符集并复用
-现有的字形槽、档位与纹理缓存；`char_width()` 返回连字字形的 advance，
-`render_char()` 绘制连字字形。`djui_modern_font_atlas_next_char()` 返回一个
-排版簇之后的字符指针，上游文本循环通过 `djui_modern_next_char()` 钩子跳过
-被连字消耗的后续码点，因此测量、换行、渲染三者一致。
+连字规则由实际渲染这些字符的字体决定：首字符由字体链里哪个字体显示，
+就只查该字体的 GSUB 表，并要求后续字符也属于同一字体。命中的连字规则用合成
+字形键（face + glyph ID）加入字符集并复用现有的字形槽、档位与纹理缓存；
+`char_width()` 返回连字字形的 advance，`render_char()` 绘制连字字形。
+`djui_modern_font_atlas_next_char()` 返回一个排版簇之后的字符指针，上游文本
+循环通过 `djui_modern_next_char()` 钩子跳过被连字消耗的后续码点，因此测量、
+换行、渲染三者一致。
 
-sm64iquedx 接口字体同样解析 GSUB 并暴露 `djui_modern_iquedx_ligature_for_text()`
-与 `djui_modern_iquedx_code_cells()`。连字字形占用被替换码点原有的字格数
-（`cells`），sm64iquedx 的 `sm64iquedx_char_width` / `char_width_of` 仍按
-`16 × cells` 计算，排版与字距不变；连字字形 advance 小于字格总宽时在占用的
-字格内居中绘制。文渊圆体子集里 `——` 走 `liga`（2em 连字号），`！！` / `？？`
-走 `dlig`（仅在“全部”启用）。
+生成脚本的规则：全角标点（U+2000-U+206F / U+3000-U+303F / U+FF01-U+FF5E 中的
+标点类字符，不含全角字母、数字与符号）必须由思源黑体生成。Roboto 子集用
+`--drop-fullwidth-punct` 丢弃全角标点；思源黑体子集用 `--exclude-font` 时自动
+保留全角标点，从而 `——` / `――` 的 `ccmp` 连字规则和全角省略号等标点字形都在
+思源黑体中，字体链自然选中它们。
+
+sm64iquedx 接口字体使用独立的 `font_ligatures_iquedx` 配置，同样解析 GSUB 并
+暴露 `djui_modern_iquedx_ligature_for_text()` 与 `djui_modern_iquedx_code_cells()`。
+接口字体的所有字符按“一个全角字符 = 一个 16px 字格”的网格排版：
+`djui_modern_iquedx_code_cells()` 返回字形占用的全角字格数（字形 advance 四舍五入
+到全角字格，至少 1 格），sm64iquedx 的 `sm64iquedx_char_width` / `char_width_of`
+按 `16 × cells` 计算。连字不再保持被替换码点的数量，而按连字字形自身的 advance
+占用整数格（例如 `——` 占 2 格，`！！`/`？？` 合成为 `‼`/`⁇` 后占 1 格），字形
+advance 小于占用格宽时在格内居中绘制。文渊圆体子集里 `——` 走 `liga`，`！！` /
+`？？` 走 `dlig`（仅在“全部”启用）。
 
 ## 配置
 
@@ -371,7 +382,8 @@ sm64iquedx 接口字体同样解析 GSUB 并暴露 `djui_modern_iquedx_ligature_
 | `font_bilinear` | `true` | 字形是否使用双线性过滤 |
 | `font_native_metrics` | `true` | 使用字体原生西文宽度 |
 | `font_fallback_kerning` | `false` | 字体无字偶数据时使用内置表 |
-| `font_ligatures` | `standard` | OpenType 连字：`off` 关 / `standard` 仅标准 / `all` 全部 |
+| `font_ligatures` | `standard` | OpenType 连字（djui_modern 自己的文字）：`off` 关 / `standard` 仅标准 / `all` 全部 |
+| `font_ligatures_iquedx` | `standard` | OpenType 连字（sm64iquedx 接口字体）：`off` 关 / `standard` 仅标准 / `all` 全部 |
 | `font_slots` | `0 3` | 替换的字体槽 |
 | `emoji` | `modern` | `modern` 或 `vanilla` |
 | `text_scale` | `1.0` | 全局字形光栅倍率，范围 0.5 到 2.0 |
@@ -387,7 +399,7 @@ sm64iquedx 接口字体同样解析 GSUB 并暴露 `djui_modern_iquedx_ligature_
 # 子集化
 python src/pc/djui_modern/tools/make_subset_font.py \
   build/RobotoCondensed-Regular.ttf \
-  src/pc/djui_modern/font/RobotoCondensed-Subset.ttf --han none
+  src/pc/djui_modern/font/RobotoCondensed-Subset.ttf --han none --drop-fullwidth-punct
 
 python src/pc/djui_modern/tools/make_subset_font.py \
   build/SourceHanSansSC-Regular.otf \

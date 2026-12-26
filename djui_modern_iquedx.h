@@ -41,11 +41,12 @@ u32 djui_modern_iquedx_cp_for_code(u16 code);
  * 在 UTF-8 文本 text 处按当前 "OpenType 连字" 设置匹配连字。
  * 成功时返回连字字形码（可直接交给 render_char / render_rect），
  * *consumedBytes 为连字消耗的字节数（对应多个码点）；未匹配返回 0。
- * 连字不改变排版：调用方仍按被替换码点原有的字格宽度推进。
+ * 连字字形按自身的 advance 占用整数个全角字格（见 code_cells），
+ * 因此可能改变后续字符的位置。
  */
 u16 djui_modern_iquedx_ligature_for_text(const char* text, s32* consumedBytes);
 
-/* 字形码占用的字格数：连字为被替换的码点数，普通字形为 1。 */
+/* 字形码占用的全角字格数：按字形 advance 四舍五入到全角字格（至少 1 格）。 */
 u8 djui_modern_iquedx_code_cells(u16 code);
 
 /* 当前接口字体名（内嵌字体名或被选中的外部字体路径）。 */

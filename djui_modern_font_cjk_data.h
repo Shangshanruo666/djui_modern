@@ -1,8 +1,8 @@
 // 自动生成，请勿手工编辑。
 //
 // 生成命令: python src/pc/djui_modern/tools/make_font_c.py SourceHanSansSC-Subset.otf djui_modern_font_cjk_data.h sDjuiModernCjkFont DJUI_MODERN_CJK_FONT
-// 字体文件: SourceHanSansSC-Subset.otf (13368376 bytes)
-// SHA-256: de5252911d6c011f6893da349063aa556659b197863a5636539f37c45c7ea56e
+// 字体文件: SourceHanSansSC-Subset.otf (13372680 bytes)
+// SHA-256: 193006806fbb846a0a5d6a9433832be32f98869b43fd2081f2ed63cd8a135932
 // 授权: SIL Open Font License 1.1，全文见同目录 font/OFL.txt
 //
 // 也可将字体放入游戏根目录或 djui_modern/，由运行期加载。
@@ -23,15 +23,15 @@ extern const unsigned char sDjuiModernCjkFont_part7[];
 extern const unsigned char sDjuiModernCjkFont_part8[];
 
 static const struct DjuiModernFontPart sDjuiModernCjkFont[] = {
-    { sDjuiModernCjkFont_part0, 1485376u },
-    { sDjuiModernCjkFont_part1, 1485376u },
-    { sDjuiModernCjkFont_part2, 1485376u },
-    { sDjuiModernCjkFont_part3, 1485376u },
-    { sDjuiModernCjkFont_part4, 1485376u },
-    { sDjuiModernCjkFont_part5, 1485376u },
-    { sDjuiModernCjkFont_part6, 1485376u },
-    { sDjuiModernCjkFont_part7, 1485376u },
-    { sDjuiModernCjkFont_part8, 1485368u },
+    { sDjuiModernCjkFont_part0, 1485854u },
+    { sDjuiModernCjkFont_part1, 1485854u },
+    { sDjuiModernCjkFont_part2, 1485854u },
+    { sDjuiModernCjkFont_part3, 1485854u },
+    { sDjuiModernCjkFont_part4, 1485854u },
+    { sDjuiModernCjkFont_part5, 1485854u },
+    { sDjuiModernCjkFont_part6, 1485854u },
+    { sDjuiModernCjkFont_part7, 1485854u },
+    { sDjuiModernCjkFont_part8, 1485848u },
 };
 
-#define sDjuiModernCjkFontSize 13368376
+#define sDjuiModernCjkFontSize 13372680

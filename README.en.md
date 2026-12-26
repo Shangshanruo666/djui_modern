@@ -125,7 +125,8 @@ slider, with the `1 = 0.01` conversion shown in the description panel.
 | `show_borders` | `true` | Draw rounded borders |
 | `font_enabled` | `true` | Enable vector fonts |
 | `font_path` | empty | Custom font file |
-| `font_ligatures` | `standard` | OpenType ligatures: `off`, `standard`, or `all` |
+| `font_ligatures` | `standard` | OpenType ligatures (djui_modern text): `off`, `standard`, or `all` |
+| `font_ligatures_iquedx` | `standard` | OpenType ligatures (sm64iquedx interface font): `off`, `standard`, or `all` |
 | `font_slots` | `0 3` | DJUI font slots to replace |
 | `emoji` | `modern` | `modern` atlas or `vanilla` sprites |
 | `text_scale` | `1.0` | Glyph raster scale; layout size is unchanged |

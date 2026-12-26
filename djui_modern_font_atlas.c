@@ -1194,6 +1194,10 @@ static bool ligature_cluster_at(const char* c, LigatureCluster* out) {
     s32 n = 0;
     u32 firstCp = 0;
 
+    /*
+     * 连字必须由实际渲染这些字符的字体决定：首字符由哪个字体显示，
+     * 就只查该字体的 GSUB 表，并要求后续字符也属于同一字体。
+     */
     for (s32 i = 0; i < DJUI_MODERN_LIGATURE_MAX_COMPS; i++) {
         if (*p == '\0') { break; }
         s32 b = 1;
