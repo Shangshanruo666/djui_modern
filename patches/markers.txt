@@ -9,7 +9,7 @@
 04-djui_gfx.c.patch|src/pc/djui/djui_gfx.c|// djui_modern 未参与编译时的空实现。|any
 05-djui_hud_utils.c.patch|src/pc/djui/djui_hud_utils.c|void djui_modern_note_font_size(f32 size);|any
 06-djui_unicode.c.patch|src/pc/djui/djui_unicode.c|// djui_modern 未参与编译时的空实现。|any
-07-djui_text.c.patch|src/pc/djui/djui_text.c|// djui_modern 未参与编译时的空实现。|any
+07-djui_text.c.patch|src/pc/djui/djui_text.c|// djui_modern 的连字簇步进钩子（模块缺席时由下方 weak 实现兜底）。|any
 08-djui_panel_menu_options.c.patch|src/pc/djui/djui_panel_menu_options.c|#if defined(__GNUC__)|any
 09-gfx_dxgi.cpp.patch|src/pc/gfx/gfx_dxgi.cpp|// 将 WM_CHAR 的 UTF-16 输入转换为 UTF-8，并合并代理对。|any
 10-gfx_pc.c.patch|src/pc/gfx/gfx_pc.c|* RGBA32 纹理直接透传给后端，其余格式需要展开为 RGBA32。|any
@@ -19,7 +19,7 @@
 14-djui_checkbox.c.patch|src/pc/djui/djui_checkbox.c|base->type = DJUI_BASE_TYPE_CHECKBOX;|desktop
 14-djui_checkbox.c.android.patch|src/pc/djui/djui_checkbox.c|base->type = DJUI_BASE_TYPE_CHECKBOX;|android
 15-djui_slider.c.patch|src/pc/djui/djui_slider.c|rectValue->base.type = DJUI_BASE_TYPE_SLIDER_FILL;|any
-16-djui_inputbox.c.patch|src/pc/djui/djui_inputbox.c|base->type = DJUI_BASE_TYPE_INPUTBOX;|any
+16-djui_inputbox.c.patch|src/pc/djui/djui_inputbox.c|// djui_modern 的连字簇步进钩子（djui_text.c 有 weak 兜底）。|any
 17-djui_selectionbox.c.patch|src/pc/djui/djui_selectionbox.c|base->type = DJUI_BASE_TYPE_SELECTIONBOX;|any
 18-djui_progress_bar.c.patch|src/pc/djui/djui_progress_bar.c|base->type = DJUI_BASE_TYPE_PROGRESS_BAR;|any
 19-djui_bind.c.patch|src/pc/djui/djui_bind.c|base->type = DJUI_BASE_TYPE_BIND;|any

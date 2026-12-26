@@ -34,8 +34,19 @@ bool djui_modern_iquedx_available(void);
 /* 码点对应的字形码；字体里没有这个字时返回 0。 */
 u16 djui_modern_iquedx_code_for_cp(u32 cp);
 
-/* 字形码对应的码点；未知时返回 0。 */
+/* 字形码对应的码点；未知时返回 0。连字字形码返回其首码点。 */
 u32 djui_modern_iquedx_cp_for_code(u16 code);
+
+/*
+ * 在 UTF-8 文本 text 处按当前 "OpenType 连字" 设置匹配连字。
+ * 成功时返回连字字形码（可直接交给 render_char / render_rect），
+ * *consumedBytes 为连字消耗的字节数（对应多个码点）；未匹配返回 0。
+ * 连字不改变排版：调用方仍按被替换码点原有的字格宽度推进。
+ */
+u16 djui_modern_iquedx_ligature_for_text(const char* text, s32* consumedBytes);
+
+/* 字形码占用的字格数：连字为被替换的码点数，普通字形为 1。 */
+u8 djui_modern_iquedx_code_cells(u16 code);
 
 /* 当前接口字体名（内嵌字体名或被选中的外部字体路径）。 */
 const char* djui_modern_iquedx_font_name(void);

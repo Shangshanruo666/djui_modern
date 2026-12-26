@@ -19,6 +19,7 @@ Lua 接口仍由原版代码负责。
 | `djui_modern_rrect.c` | 圆角轮廓、遮罩、顶点池和 display list |
 | `djui_modern_font.c` | `DjuiFont` 适配器和字体槽安装 |
 | `djui_modern_font_atlas.c` | TTF/OTF 光栅化、字形纹理、Emoji 和国旗 |
+| `djui_modern_ligature.c` | GSUB 连字表解析与匹配 |
 | `djui_modern_iquedx.c` | sm64iquedx 中文字库接口（多档光栅与渲染） |
 | `djui_modern_config.c` | 配置读取、设置面板读写和默认文件维护 |
 | `djui_modern_settings.c` | 基于原版 DJUI 控件的设置面板 |

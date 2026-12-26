@@ -182,6 +182,27 @@ static void slot_render_end(void) {
     djui_modern_font_atlas_pop_scale_hint();
 }
 
+/* 该字体对象是否为本模块安装的槽位（只有它们走连字簇步进）。 */
+static bool font_is_our_slot(const struct DjuiFont* font) {
+    if (font == NULL) { return false; }
+    for (s32 i = 0; i < (s32)(sizeof(sSlots) / sizeof(sSlots[0])); i++) {
+        if (sSlots[i].self == font) { return true; }
+    }
+    return false;
+}
+
+/*
+ * 上游文本循环的簇步进钩子（djui_text.c 有 weak 兜底）。
+ * 命中连字时返回整个簇之后的字符指针，使被替换的后续码点不再单独排版。
+ */
+const char* djui_modern_next_char(const struct DjuiFont* font, const char* c) {
+    if (c == NULL || *c == '\0') { return c; }
+    if (font_is_our_slot(font) && !crash_fallback_active() && djui_modern_font_atlas_ready()) {
+        return djui_modern_font_atlas_next_char(c);
+    }
+    return djui_unicode_next_char((char*)c);
+}
+
 #define DECLARE_SLOT(N)                                            \
     static f32  slot_width_##N(const char* c) { sActive = &sSlots[N]; return slot_char_width(c); }  \
     static void slot_begin_##N(void)          { sActive = &sSlots[N]; slot_render_begin(); }        \

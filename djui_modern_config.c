@@ -41,6 +41,8 @@ void djui_modern_config_set_defaults(struct DjuiModernConfig* cfg) {
 
     cfg->fontFallbackKerning = false;
 
+    cfg->fontLigatures = 1;
+
     cfg->emojiModern = true;
 
     cfg->textScale = 1.0f;
@@ -132,6 +134,16 @@ static void apply_kv(struct DjuiModernConfig* cfg, const char* key, const char* 
         }
     } else if (!strcasecmp(key, "font_fallback_kerning")) {
         cfg->fontFallbackKerning = parse_bool(value, cfg->fontFallbackKerning);
+    } else if (!strcasecmp(key, "font_ligatures")) {
+        if (!strcasecmp(value, "off") || !strcasecmp(value, "none") ||
+            !strcasecmp(value, "0") || !strcasecmp(value, "false")) {
+            cfg->fontLigatures = 0;
+        } else if (!strcasecmp(value, "all") || !strcasecmp(value, "2")) {
+            cfg->fontLigatures = 2;
+        } else if (!strcasecmp(value, "standard") || !strcasecmp(value, "std") ||
+                   !strcasecmp(value, "1") || !strcasecmp(value, "true")) {
+            cfg->fontLigatures = 1;
+        }
     } else if (!strcasecmp(key, "font_slots")) {
         cfg->fontSlotCount = parse_slot_list(value, cfg->fontSlots, DJUI_MODERN_FONT_SLOT_COUNT);
     } else if (!strcasecmp(key, "text_scale")) {
@@ -240,6 +252,12 @@ static const char kDefaultCfgText[] =
 "\n"
 "# 字体缺少字偶间距数据时，使用内置西文兜底表。\n"
 "font_fallback_kerning = false\n"
+"\n"
+"# OpenType 连字：\n"
+"#   off      = 关闭\n"
+"#   standard = 仅标准（ccmp / liga / clig / rlig，默认）\n"
+"#   all      = 全部（再启用 dlig / hlig 等可选连字）\n"
+"font_ligatures = standard\n"
 "\n"
 "# 用 TTF 替换哪些字体槽：\n"
 "#   0=Normal（DJUI 常规字体） 1=Title（DJUI 标题字体） 2=HUD 3=Aliased（DJUI 锐利字体）\n"
@@ -546,6 +564,9 @@ static void cfg_values_from_struct(const struct DjuiModernConfig* cfg) {
     cfg_value_set("font_bilinear", cfg->fontBilinear ? "true" : "false");
     cfg_value_set("font_native_metrics", cfg->fontNativeMetrics ? "true" : "false");
     cfg_value_set("font_fallback_kerning", cfg->fontFallbackKerning ? "true" : "false");
+    cfg_value_set("font_ligatures",
+                  (cfg->fontLigatures == 0) ? "off" :
+                  ((cfg->fontLigatures >= 2) ? "all" : "standard"));
 
     buf[0] = '\0';
     for (u8 i = 0; i < cfg->fontSlotCount && i < DJUI_MODERN_FONT_SLOT_COUNT; i++) {

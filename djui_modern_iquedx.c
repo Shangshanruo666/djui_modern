@@ -9,6 +9,10 @@
  * djui_modern_font_atlas_raster_tier，含 1.25x 超采样、小字号汉字光栅下限与
  * font_raster_boost_cjk），字形纹理按档位缓存，绘制时双线性缩小采样。
  * 字格几何与 sm64iquedx 的 16x16 字格完全一致，排版与字号不变。
+ *
+ * OpenType 连字：按配置 "font_ligatures" 解析 GSUB 连字规则（与主字体共用
+ * djui_modern_ligature 引擎），连字字形占用被替换码点原有的字格数，
+ * sm64iquedx 的排版与字距保持不变。
  */
 
 #include <math.h>
@@ -26,6 +30,7 @@
 #include "djui_modern_gbi.h"
 #include "djui_modern_iquedx.h"
 #include "djui_modern_font_atlas.h"
+#include "djui_modern_ligature.h"
 
 // stb_truetype 的实现位于 djui_modern_font_atlas.c，这里只引用声明。
 #include "stb_truetype.h"
@@ -38,8 +43,11 @@
 
 #define IQUEDX_CELL DJUI_MODERN_IQUEDX_CELL
 #define IQUEDX_CODE_BASE DJUI_MODERN_IQUEDX_CODE_BASE
-// 0x1000..0xFFFF 之间可用的字形码数量。
-#define IQUEDX_MAX_CODES 61440u
+// 0x1000..0xDFFF 之间可用的字形码数量（0xE000 起留给连字字形）。
+#define IQUEDX_MAX_CODES 53248u
+// 连字字形码段：0xE000..0xFFFF，最多 8192 个连字。
+#define IQUEDX_LIG_CODE_BASE 0xE000u
+#define IQUEDX_LIG_MAX 8192u
 // 与主图集 GLYPH_TEX_MAX 一致。
 #define IQUEDX_TEX_MAX 512
 // 16x16 字格内的基线行：下方 2 行留给下伸笔画（= 0.875em，与旧 16px 位图一致）。
@@ -59,6 +67,7 @@ typedef struct {
     s32  bw, bh;
     s32  xoff, yoff;  // 光栅像素，相对笔位置/基线
     f32  rasterEm;    // 本槽的光栅 em 基准像素
+    f32  advanceEm;   // 字形 advance（em）
     u8   state;       // 0 未生成，1 可用，2 失败/无墨迹
 } IquedxGlyph;
 
@@ -72,7 +81,16 @@ typedef struct {
     u8*  data;
     u32  dataSize;
     char name[300];
+    DjuiModernLigatureTable* ligature;
+    u16* ligCodes;    // [ligature->count] 规则下标 -> 连字字形码（0 = 不可达）
 } IquedxFace;
+
+typedef struct {
+    u16 firstCp;      // 连字首码点（cp_for_code / 行高判断用）
+    u16 ligGlyph;     // 输出字形 ID
+    u8  face;         // 所属 face
+    u8  cells;        // 占用字格数（= 被替换的码点数）
+} IquedxLigature;
 
 static IquedxFace sFaces[IQUEDX_MAX_FACES];
 static s32  sFaceCount = 0;
@@ -82,6 +100,10 @@ static u32* sCps = NULL;        // 升序码点表（字体链并集）
 static u8*  sCpFace = NULL;     // [sCount] 每个码点由字体链里哪个 face 提供
 static u32  sCount = 0;
 static IquedxGlyph** sSets = NULL;  // [sCount] 每个码点按档位惰性分配
+
+static IquedxLigature* sLigs = NULL;    // [sLigCount]
+static u32  sLigCount = 0;
+static IquedxGlyph** sLigSets = NULL;   // [sLigCount] 每个连字按档位惰性分配
 
 static bool path_is_font(const char* p) {
     const size_t n = (p != NULL) ? strlen(p) : 0;
@@ -137,6 +159,7 @@ static bool iquedx_add_face_data(u8* data, u32 size, const char* name) {
     }
     face->data = data;
     face->dataSize = size;
+    face->ligature = djui_modern_ligature_build(data, size, offset);
     snprintf(face->name, sizeof(face->name), "%s", (name != NULL) ? name : "embedded");
     sFaceCount++;
     return true;
@@ -240,6 +263,102 @@ static bool iquedx_build_cps(void) {
     return true;
 }
 
+/* ------------------------------------------------------------------------- */
+/* OpenType 连字                                                             */
+/* ------------------------------------------------------------------------- */
+
+typedef struct {
+    u16 glyph;
+    u32 cp;
+} IquedxGlyphCp;
+
+static int glyph_cp_cmp(const void* a, const void* b) {
+    const IquedxGlyphCp* x = (const IquedxGlyphCp*)a;
+    const IquedxGlyphCp* y = (const IquedxGlyphCp*)b;
+    if (x->glyph != y->glyph) { return (x->glyph < y->glyph) ? -1 : 1; }
+    if (x->cp != y->cp) { return (x->cp < y->cp) ? -1 : 1; }
+    return 0;
+}
+
+/* 在 (glyph 升序) 表中查 glyph 对应的最小码点；找不到返回 0。 */
+static u32 glyph_cp_lookup(const IquedxGlyphCp* arr, s32 count, u16 glyph) {
+    s32 lo = 0, hi = count - 1;
+    u32 found = 0;
+    while (lo <= hi) {
+        const s32 mid = lo + (hi - lo) / 2;
+        if (arr[mid].glyph == glyph) {
+            found = arr[mid].cp;
+            hi = mid - 1;
+        } else if (arr[mid].glyph < glyph) {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return found;
+}
+
+/*
+ * 为字体链里的每个 GSUB 连字规则分配一个连字字形码。
+ * 规则里的输入字形序列通过 cmap 反查码点；只要每个分量都有对应码点，
+ * 这条规则就可以从文本匹配到。
+ */
+static bool iquedx_build_ligatures(void) {
+    for (s32 f = 0; f < sFaceCount; f++) {
+        DjuiModernLigatureTable* table = sFaces[f].ligature;
+        if (table == NULL || table->count <= 0) { continue; }
+
+        s32 count = 0;
+        for (u32 i = 0; i < sCount; i++) {
+            if (sCpFace[i] == (u8)f) { count++; }
+        }
+        if (count == 0) { continue; }
+
+        IquedxGlyphCp* map = (IquedxGlyphCp*)malloc((size_t)count * sizeof(IquedxGlyphCp));
+        if (map == NULL) { continue; }
+        s32 n = 0;
+        for (u32 i = 0; i < sCount; i++) {
+            if (sCpFace[i] != (u8)f) { continue; }
+            const s32 gi = stbtt_FindGlyphIndex(&sFaces[f].font, (s32)sCps[i]);
+            if (gi <= 0 || gi > 0xFFFF) { continue; }
+            map[n].glyph = (u16)gi;
+            map[n].cp = sCps[i];
+            n++;
+        }
+        qsort(map, (size_t)n, sizeof(IquedxGlyphCp), glyph_cp_cmp);
+
+        sFaces[f].ligCodes = (u16*)calloc((size_t)table->count, sizeof(u16));
+        if (sFaces[f].ligCodes == NULL) {
+            free(map);
+            continue;
+        }
+
+        for (s32 r = 0; r < table->count; r++) {
+            const DjuiModernLigatureRule* rule = &table->rules[r];
+            if (sLigCount >= IQUEDX_LIG_MAX) { break; }
+            u32 firstCp = 0;
+            bool ok = true;
+            for (s32 c = 0; c < (s32)rule->compCount; c++) {
+                const u32 cp = glyph_cp_lookup(map, n, rule->comps[c]);
+                if (cp == 0) { ok = false; break; }
+                if (c == 0) { firstCp = cp; }
+            }
+            if (!ok) { continue; }
+
+            const u16 code = (u16)(IQUEDX_LIG_CODE_BASE + sLigCount);
+            IquedxLigature* lig = &sLigs[sLigCount++];
+            lig->firstCp = (u16)firstCp;
+            lig->ligGlyph = rule->ligGlyph;
+            lig->face = (u8)f;
+            lig->cells = rule->compCount;
+            sFaces[f].ligCodes[r] = code;
+        }
+
+        free(map);
+    }
+    return true;
+}
+
 static void iquedx_free_state(void) {
     if (sSets != NULL) {
         for (u32 i = 0; i < sCount; i++) {
@@ -252,6 +371,21 @@ static void iquedx_free_state(void) {
         free(sSets);
         sSets = NULL;
     }
+    if (sLigSets != NULL) {
+        for (u32 i = 0; i < sLigCount; i++) {
+            if (sLigSets[i] != NULL) {
+                const s32 tierCount = djui_modern_font_atlas_tier_count();
+                for (s32 t = 0; t < tierCount; t++) { free(sLigSets[i][t].tex); }
+                free(sLigSets[i]);
+            }
+        }
+        free(sLigSets);
+        sLigSets = NULL;
+    }
+    free(sLigs);
+    sLigs = NULL;
+    sLigCount = 0;
+
     free(sCps);
     sCps = NULL;
     free(sCpFace);
@@ -263,6 +397,10 @@ static void iquedx_free_state(void) {
         sFaces[f].data = NULL;
         sFaces[f].dataSize = 0;
         sFaces[f].name[0] = '\0';
+        djui_modern_ligature_free(sFaces[f].ligature);
+        sFaces[f].ligature = NULL;
+        free(sFaces[f].ligCodes);
+        sFaces[f].ligCodes = NULL;
     }
     sFaceCount = 0;
     sReady = false;
@@ -313,13 +451,21 @@ void djui_modern_iquedx_init(void) {
         return;
     }
 
+    sLigs = (IquedxLigature*)calloc(IQUEDX_LIG_MAX, sizeof(IquedxLigature));
+    if (sLigs == NULL) {
+        LOG_ERROR("djui_modern: iquedx ligature table alloc failed");
+        iquedx_free_state();
+        return;
+    }
+    iquedx_build_ligatures();
+
     sReady = true;
     if (sFaceCount > 1) {
-        LOG_INFO("djui_modern: iquedx font ready (%u codepoints, %s -> %s fallback)",
-                 sCount, sFaces[0].name, sFaces[1].name);
+        LOG_INFO("djui_modern: iquedx font ready (%u codepoints, %u ligatures, %s -> %s fallback)",
+                 sCount, sLigCount, sFaces[0].name, sFaces[1].name);
     } else {
-        LOG_INFO("djui_modern: iquedx font ready (%u codepoints, %s, %u bytes)",
-                 sCount, sFaces[0].name, sFaces[0].dataSize);
+        LOG_INFO("djui_modern: iquedx font ready (%u codepoints, %u ligatures, %s, %u bytes)",
+                 sCount, sLigCount, sFaces[0].name, sFaces[0].dataSize);
     }
 }
 
@@ -346,9 +492,73 @@ u16 djui_modern_iquedx_code_for_cp(u32 cp) {
 }
 
 u32 djui_modern_iquedx_cp_for_code(u16 code) {
-    if (!sReady || code < IQUEDX_CODE_BASE) { return 0; }
+    if (!sReady) { return 0; }
+    if (code >= IQUEDX_LIG_CODE_BASE) {
+        const u32 index = (u32)code - IQUEDX_LIG_CODE_BASE;
+        return (index < sLigCount) ? (u32)sLigs[index].firstCp : 0;
+    }
+    if (code < IQUEDX_CODE_BASE) { return 0; }
     const u32 index = (u32)code - IQUEDX_CODE_BASE;
     return (index < sCount) ? sCps[index] : 0;
+}
+
+u8 djui_modern_iquedx_code_cells(u16 code) {
+    if (sReady && code >= IQUEDX_LIG_CODE_BASE) {
+        const u32 index = (u32)code - IQUEDX_LIG_CODE_BASE;
+        if (index < sLigCount) { return sLigs[index].cells; }
+    }
+    return 1;
+}
+
+u16 djui_modern_iquedx_ligature_for_text(const char* text, s32* consumedBytes) {
+    if (consumedBytes != NULL) { *consumedBytes = 0; }
+    if (!sReady || text == NULL || *text == '\0') { return 0; }
+    const u8 mode = gDjuiModernConfig.fontLigatures;
+    if (mode == DJUI_MODERN_LIGATURE_OFF) { return 0; }
+
+    u16 glyphs[DJUI_MODERN_LIGATURE_MAX_COMPS];
+    s32 lens[DJUI_MODERN_LIGATURE_MAX_COMPS];
+    const char* p = text;
+    s32 face = -1;
+    s32 n = 0;
+
+    for (s32 i = 0; i < DJUI_MODERN_LIGATURE_MAX_COMPS; i++) {
+        if (*p == '\0') { break; }
+        s32 b = 1;
+        const u32 cp = djui_modern_font_utf8_decode(p, &b);
+        if (cp == 0 || cp == '\n' || cp == '\r' || cp == '\t') { break; }
+        const u16 code = djui_modern_iquedx_code_for_cp(cp);
+        if (code < IQUEDX_CODE_BASE || code >= IQUEDX_LIG_CODE_BASE) { break; }
+        const u32 ci = (u32)code - IQUEDX_CODE_BASE;
+        if (ci >= sCount) { break; }
+        if (i == 0) {
+            face = (s32)sCpFace[ci];
+        } else if ((s32)sCpFace[ci] != face) {
+            break;
+        }
+        const s32 gi = stbtt_FindGlyphIndex(&sFaces[face].font, (s32)cp);
+        if (gi <= 0 || gi > 0xFFFF) { break; }
+        glyphs[n] = (u16)gi;
+        lens[n] = b;
+        n++;
+        p += b;
+    }
+    if (n < 2 || face < 0 || face >= sFaceCount) { return 0; }
+
+    const DjuiModernLigatureTable* table = sFaces[face].ligature;
+    if (table == NULL || sFaces[face].ligCodes == NULL) { return 0; }
+    const DjuiModernLigatureRule* rule = djui_modern_ligature_match(table, glyphs, n, mode);
+    if (rule == NULL) { return 0; }
+
+    const s32 idx = (s32)(rule - table->rules);
+    if (idx < 0 || idx >= table->count) { return 0; }
+    const u16 ligCode = sFaces[face].ligCodes[idx];
+    if (ligCode == 0) { return 0; }
+
+    s32 bytes = 0;
+    for (s32 i = 0; i < (s32)rule->compCount; i++) { bytes += lens[i]; }
+    if (consumedBytes != NULL) { *consumedBytes = bytes; }
+    return ligCode;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -375,15 +585,19 @@ static f32 iquedx_physical_em(f32 logicalEm) {
     return logicalEm * ((f32)h / (f32)SCREEN_HEIGHT);
 }
 
-static void iquedx_rasterize(IquedxGlyph* g, u32 cp, f32 rasterEm, u8 faceIndex) {
+static void iquedx_rasterize(IquedxGlyph* g, s32 glyphIndex, f32 rasterEm, u8 faceIndex) {
     g->state = 2;
     if (rasterEm < 1.0f || faceIndex >= (u8)sFaceCount) { return; }
     stbtt_fontinfo* font = &sFaces[faceIndex].font;
 
-    const s32 gi = stbtt_FindGlyphIndex(font, (s32)cp);
-    if (gi == 0) { return; }
+    const s32 gi = glyphIndex;
+    if (gi <= 0) { return; }
 
     const f32 scale = stbtt_ScaleForMappingEmToPixels(font, rasterEm);
+    s32 advance = 0, lsb = 0;
+    stbtt_GetGlyphHMetrics(font, gi, &advance, &lsb);
+    g->advanceEm = (advance > 0) ? ((f32)advance * scale / rasterEm) : 1.0f;
+
     s32 bw = 0, bh = 0, xoff = 0, yoff = 0;
     u8* bmp = stbtt_GetGlyphBitmap(font, scale, scale, gi, &bw, &bh, &xoff, &yoff);
     if (bmp == NULL || bw <= 0 || bh <= 0) {
@@ -428,13 +642,48 @@ static void iquedx_rasterize(IquedxGlyph* g, u32 cp, f32 rasterEm, u8 faceIndex)
 }
 
 /*
- * 取 (码点, 档位) 的字形槽并按需光栅化。
+ * 取 (字形码, 档位) 的字形槽并按需光栅化。
  * limitDsdx 为真时限制档位，使 gSPTextureRectangle 的 dsdx/dtdy（S5.10）
  * 不溢出 16 位有符号数（仅极小字格 + 超高分辨率才会触发）。
  */
-static IquedxGlyph* iquedx_slot(u32 ci, f32 logicalEm, bool limitDsdx, f32 cell) {
-    if (!sReady || ci >= sCount) { return NULL; }
-    const u32 cp = sCps[ci];
+static IquedxGlyph* iquedx_slot(u16 code, f32 logicalEm, bool limitDsdx, f32 cell) {
+    if (!sReady || code < IQUEDX_CODE_BASE) { return NULL; }
+
+    u32 cp = 0;
+    s32 face = 0;
+    s32 glyph = 0;
+    IquedxGlyph** setSlot = NULL;
+    u32 setIndex = 0;
+
+    if (code >= IQUEDX_LIG_CODE_BASE) {
+        const u32 li = (u32)code - IQUEDX_LIG_CODE_BASE;
+        if (li >= sLigCount) { return NULL; }
+        const IquedxLigature* lig = &sLigs[li];
+        cp = lig->firstCp;
+        face = (s32)lig->face;
+        glyph = (s32)lig->ligGlyph;
+        if (sLigSets == NULL) {
+            sLigSets = (IquedxGlyph**)calloc((size_t)sLigCount, sizeof(IquedxGlyph*));
+            if (sLigSets == NULL) { return NULL; }
+        }
+        setSlot = &sLigSets[li];
+        setIndex = li;
+    } else {
+        const u32 ci = (u32)code - IQUEDX_CODE_BASE;
+        if (ci >= sCount) { return NULL; }
+        cp = sCps[ci];
+        face = (s32)sCpFace[ci];
+        if (face < 0 || face >= sFaceCount) { return NULL; }
+        glyph = stbtt_FindGlyphIndex(&sFaces[face].font, (s32)cp);
+        if (sSets == NULL) {
+            sSets = (IquedxGlyph**)calloc((size_t)sCount, sizeof(IquedxGlyph*));
+            if (sSets == NULL) { return NULL; }
+        }
+        setSlot = &sSets[ci];
+        setIndex = ci;
+    }
+    (void)setIndex;
+
     const s32 tierCount = djui_modern_font_atlas_tier_count();
     const f32 physicalEm = iquedx_physical_em(logicalEm);
     s32 tier = djui_modern_font_atlas_raster_tier(cp, physicalEm);
@@ -448,18 +697,14 @@ static IquedxGlyph* iquedx_slot(u32 ci, f32 logicalEm, bool limitDsdx, f32 cell)
         }
     }
 
-    if (sSets == NULL) {
-        sSets = (IquedxGlyph**)calloc((size_t)sCount, sizeof(IquedxGlyph*));
-        if (sSets == NULL) { return NULL; }
-    }
-    if (sSets[ci] == NULL) {
-        sSets[ci] = (IquedxGlyph*)calloc((size_t)tierCount, sizeof(IquedxGlyph));
-        if (sSets[ci] == NULL) { return NULL; }
+    if (*setSlot == NULL) {
+        *setSlot = (IquedxGlyph*)calloc((size_t)tierCount, sizeof(IquedxGlyph));
+        if (*setSlot == NULL) { return NULL; }
     }
 
-    IquedxGlyph* g = &sSets[ci][tier];
+    IquedxGlyph* g = &(*setSlot)[tier];
     if (g->state == 0) {
-        iquedx_rasterize(g, cp, djui_modern_font_atlas_tier_raster_em(tier, cp), sCpFace[ci]);
+        iquedx_rasterize(g, glyph, djui_modern_font_atlas_tier_raster_em(tier, cp), (u8)face);
     }
     return (g->state == 1 && g->tex != NULL) ? g : NULL;
 }
@@ -486,19 +731,28 @@ static void iquedx_filter_end(void) {
     gDPSetTextureFilter(gDisplayListHead++, G_TF_POINT);
 }
 
+/*
+ * 连字字形在占用 cells 个字格时的水平偏移：advance 小于字格总宽时居中，
+ * 使被替换的多个码点整体占据的排版空间保持居中。
+ */
+static f32 iquedx_ligature_offset(u16 code, const IquedxGlyph* g, f32 cellSize) {
+    const u8 cells = djui_modern_iquedx_code_cells(code);
+    if (cells <= 1) { return 0.0f; }
+    f32 off = ((f32)cells - g->advanceEm) * 0.5f * cellSize;
+    return (off > 0.0f) ? off : 0.0f;
+}
+
 void djui_modern_iquedx_render_char(u16 code) {
     if (!sReady || code < IQUEDX_CODE_BASE) { return; }
-    const u32 ci = (u32)code - IQUEDX_CODE_BASE;
-    if (ci >= sCount) { return; }
-
-    IquedxGlyph* g = iquedx_slot(ci, (f32)IQUEDX_CELL, false, 0.0f);
+    IquedxGlyph* g = iquedx_slot(code, (f32)IQUEDX_CELL, false, 0.0f);
     if (g == NULL) { return; }
 
     const f32 inv = 1.0f / g->rasterEm;
     const f32 cellEm = (f32)IQUEDX_CELL;                         // 字格 = 1em = 16 单位
+    const f32 offsetX = iquedx_ligature_offset(code, g, cellEm);
     const f32 baselineY = (f32)(IQUEDX_CELL - IQUEDX_BASELINE);  // y 向上：基线在格底上方 2 单位
-    const f32 x0 = (f32)g->xoff * inv * cellEm;
-    const f32 x1 = (f32)(g->xoff + g->bw) * inv * cellEm;
+    const f32 x0 = offsetX + (f32)g->xoff * inv * cellEm;
+    const f32 x1 = offsetX + (f32)(g->xoff + g->bw) * inv * cellEm;
     const f32 y0 = baselineY + (-(f32)g->yoff) * inv * cellEm;   // 顶（y 向上更大）
     const f32 y1 = baselineY - ((f32)(g->yoff + g->bh)) * inv * cellEm;
     const s16 u0 = 1 << 5;
@@ -538,15 +792,14 @@ static s32 iquedx_round_q(f32 px) {
 
 void djui_modern_iquedx_render_rect(u16 code, f32 x, f32 y, f32 cell) {
     if (!sReady || code < IQUEDX_CODE_BASE || cell <= 0.0f) { return; }
-    const u32 ci = (u32)code - IQUEDX_CODE_BASE;
-    if (ci >= sCount) { return; }
-
-    IquedxGlyph* g = iquedx_slot(ci, cell, true, cell);
+    IquedxGlyph* g = iquedx_slot(code, cell, true, cell);
     if (g == NULL) { return; }
 
     const f32 inv = 1.0f / g->rasterEm;
+    const f32 offsetX = iquedx_ligature_offset(code, g, cell);
+    const f32 baseX = x + offsetX;
     // 字格 em 顶对齐格顶，基线在格顶下 14/16 em（与旧 16px 位图一致）。
-    const f32 inkLeft = x + (f32)g->xoff * inv * cell;
+    const f32 inkLeft = baseX + (f32)g->xoff * inv * cell;
     const f32 inkTop  = y + ((f32)IQUEDX_BASELINE / (f32)IQUEDX_CELL) * cell
                           + (f32)g->yoff * inv * cell;
     const f32 texLeft = inkLeft - inv * cell;    // 1 像素透明边距

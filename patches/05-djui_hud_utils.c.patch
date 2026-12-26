@@ -1,16 +1,17 @@
 diff --git a/src/pc/djui/djui_hud_utils.c b/src/pc/djui/djui_hud_utils.c
 --- a/src/pc/djui/djui_hud_utils.c
 +++ b/src/pc/djui/djui_hud_utils.c
-@@ -12,6 +12,8 @@
+@@ -12,6 +12,9 @@
  #include "djui_gfx.h"
  #include "gfx_dimensions.h"
  #include "config.h"
 +
 +void djui_modern_note_font_size(f32 size);
++const char* djui_modern_next_char(const struct DjuiFont* font, const char* c);
  #include "djui.h"
  #include "djui_unicode.h"
  #include "djui_hud_utils.h"
-@@ -122,6 +124,9 @@ static void djui_hud_position_translate(f32* x, f32* y) {
+@@ -122,6 +125,9 @@ static void djui_hud_position_translate(f32* x, f32* y) {
  static void djui_hud_size_translate(f32* size) {
      if (sHudUtilsState.resolution == RESOLUTION_DJUI) {
          djui_gfx_size_translate(size);
@@ -19,4 +20,47 @@ diff --git a/src/pc/djui/djui_hud_utils.c b/src/pc/djui/djui_hud_utils.c
 +        djui_modern_note_font_size(*size);
      }
  }
+ 
+@@ -559,7 +565,7 @@ void djui_hud_measure_text(const char* message, RET f32 *width, RET f32 *height)
+             *width += font->char_width(c) * (djui_hud_text_font_is_legacy() ? 0.5f : 1.0f);
+         }
+ 
+-        c = djui_unicode_next_char(c);
++        c = (char*) djui_modern_next_char(font, c);
+     }
+ 
+     *width = max(*width, maxWidth) * font->defaultFontScale;
+@@ -669,7 +675,7 @@ static void djui_hud_print_text_internal(const char* message, f32 x, f32 y, f32
+             if (newlineGfx) { newlineGfx->params[0] = lineWidth; }
+             lineWidth = 0;
+             textHeight += font->lineHeight;
+-            c = djui_unicode_next_char(c);
++            c = (char*) djui_modern_next_char(font, c);
+             continue;
+         }
+ 
+@@ -679,13 +685,13 @@ static void djui_hud_print_text_internal(const char* message, f32 x, f32 y, f32
+             f32 newLineWidth = lineWidth + tabWidth - fmodf(lineWidth, tabWidth);
+             create_dl_translation_matrix(DJUI_MTX_NOPUSH, newLineWidth - lineWidth, 0, 0);
+             lineWidth = newLineWidth;
+-            c = djui_unicode_next_char(c);
++            c = (char*) djui_modern_next_char(font, c);
+             continue;
+         }
+ 
+         // unprintable chars
+         if (!djui_text_is_printable(c)) {
+-            c = djui_unicode_next_char(c);
++            c = (char*) djui_modern_next_char(font, c);
+             continue;
+         }
+ 
+@@ -695,7 +701,7 @@ static void djui_hud_print_text_internal(const char* message, f32 x, f32 y, f32
+         create_dl_translation_matrix(DJUI_MTX_NOPUSH, charWidth, 0, 0);
+         lineWidth += charWidth;
+ 
+-        c = djui_unicode_next_char(c);
++        c = (char*) djui_modern_next_char(font, c);
+     }
+     font->render_end();
  

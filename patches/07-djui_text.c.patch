@@ -1,7 +1,62 @@
 diff --git a/src/pc/djui/djui_text.c b/src/pc/djui/djui_text.c
 --- a/src/pc/djui/djui_text.c
 +++ b/src/pc/djui/djui_text.c
-@@ -534,6 +534,12 @@ static void djui_text_destroy(struct DjuiBase* base) {
+@@ -4,6 +4,9 @@
+ #include "djui_hud_utils.h"
+ #include "game/segment2.h"
+ 
++// djui_modern 的连字簇步进钩子（模块缺席时由下方 weak 实现兜底）。
++const char* djui_modern_next_char(const struct DjuiFont* font, const char* c);
++
+   ///////////
+  // color //
+ ///////////
+@@ -290,7 +293,7 @@ static f32 djui_text_measure_word_width(struct DjuiText* text, char* message) {
+         }
+ 
+         width += text->font->char_width(c);
+-        c = djui_unicode_next_char(c);
++        c = (char*) djui_modern_next_char(text->font, c);
+     }
+     return width;
+ }
+@@ -319,7 +322,7 @@ static void djui_text_read_line(struct DjuiText* text, char** message, f32* line
+ 
+         // check for newline
+         if (*c == '\n') {
+-            c = djui_unicode_next_char(c);
++            c = (char*) djui_modern_next_char(text->font, c);
+             break;
+         }
+ 
+@@ -346,7 +349,7 @@ static void djui_text_read_line(struct DjuiText* text, char** message, f32* line
+         }*/
+ 
+         lastC = c;
+-        c = djui_unicode_next_char(c);
++        c = (char*) djui_modern_next_char(text->font, c);
+     }
+ 
+     // check to see if we should replace the end of the last line with ellipses
+@@ -432,7 +435,7 @@ static void djui_text_render_line(struct DjuiText* text, char* c1, char* c2, f32
+ 
+         djui_text_translate(charWidth, 0);
+         curWidth += charWidth;
+-        c = djui_unicode_next_char(c);
++        c = (char*) djui_modern_next_char(text->font, c);
+     }
+ 
+     // render ellipses
+@@ -443,7 +446,7 @@ static void djui_text_render_line(struct DjuiText* text, char* c1, char* c2, f32
+             djui_text_render_char(text, c);
+             djui_text_translate(charWidth, 0);
+             curWidth += charWidth;
+-            c = djui_unicode_next_char(c);
++            c = (char*) djui_modern_next_char(text->font, c);
+         }
+     }
+ 
+@@ -534,6 +537,20 @@ static void djui_text_destroy(struct DjuiBase* base) {
      free(text);
  }
  
@@ -11,10 +66,18 @@ diff --git a/src/pc/djui/djui_text.c b/src/pc/djui/djui_text.c
 +#endif
 +void djui_modern_note_text_created(struct DjuiText* text) { (void)text; }
 +
++#if defined(__GNUC__)
++__attribute__((weak))
++#endif
++const char* djui_modern_next_char(const struct DjuiFont* font, const char* c) {
++    (void)font;
++    return djui_unicode_next_char((char*)c);
++}
++
  struct DjuiText* djui_text_create(struct DjuiBase* parent, const char* message) {
      struct DjuiText* text = calloc(1, sizeof(struct DjuiText));
      struct DjuiBase* base = &text->base;
-@@ -547,5 +553,7 @@ struct DjuiText* djui_text_create(struct DjuiBase* parent, const char* message)
+@@ -547,5 +564,7 @@ struct DjuiText* djui_text_create(struct DjuiBase* parent, const char* message)
      djui_text_set_alignment(text, DJUI_HALIGN_LEFT, DJUI_VALIGN_TOP);
      djui_text_set_drop_shadow(text, 0, 0, 0, 0);
  

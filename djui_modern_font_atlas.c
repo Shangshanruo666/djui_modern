@@ -6,6 +6,7 @@
 #include "djui_modern.h"
 #include "djui_modern_config.h"
 #include "djui_modern_font_atlas.h"
+#include "djui_modern_ligature.h"
 #include "djui_modern_gbi.h"   // gsSP2TrianglesDjui（本模块私有，不改上游 gbi_extension.h）
 #include "pc/debuglog.h"
 #include "pc/fs/fs.h"
@@ -93,6 +94,7 @@ typedef struct {
     bool owned;
     f32  unitsPerEm;
     const char* name;
+    DjuiModernLigatureTable* ligature;   // GSUB 连字规则（无则 NULL）
 } FontFace;
 
 static FontFace sFaces[FONT_MAX];
@@ -382,20 +384,46 @@ static s32 log2_of(s32 pot) {
 static u32 sCharHash[CHARSET_MAX];
 static u8  sCharsetFace[CHARSET_MAX];
 
+/*
+ * 合成字形键：用于没有独立码点的字形（如 GSUB 连字输出）。
+ * 高位置位表示"不是码点"，低 16 位是字体内的 glyph ID，
+ * bit16..22 是字体链下标，bit30 标记 CJK（决定光栅 boost 与小字号下限）。
+ */
+#define GLYPH_KEY_FLAG 0x80000000u
+#define GLYPH_KEY_CJK  0x40000000u
+static u32 glyph_key(s32 face, s32 glyph, bool cjk) {
+    return GLYPH_KEY_FLAG
+         | (cjk ? GLYPH_KEY_CJK : 0u)
+         | (((u32)face & 0x7Fu) << 16)
+         | ((u32)glyph & 0xFFFFu);
+}
+static bool key_is_glyph(u32 key) { return (key & GLYPH_KEY_FLAG) != 0; }
+static bool key_is_cjk(u32 key) { return (key & GLYPH_KEY_CJK) != 0; }
+static s32  key_face(u32 key) { return (s32)((key >> 16) & 0x7Fu); }
+static s32  key_glyph(u32 key) { return (s32)(key & 0xFFFFu); }
+
 static u32 charset_hash(u32 cp) {
     u32 h = cp * 2654435761u;
     return h ^ (h >> 16);
 }
 
-/* 返回码点的槽位；未收录时按字体链选取字体并插入。 */
+/* 返回码点/合成字形的槽位；未收录时按字体链选取字体并插入。 */
 static s32 charset_add(u32 cp) {
-    if (cp == 0 || cp >= 0x110000u) { return -1; }
+    if (cp == 0) { return -1; }
+    const bool glyphKey = key_is_glyph(cp);
+    if (!glyphKey && cp >= 0x110000u) { return -1; }
     u32 i = charset_hash(cp) & (CHARSET_MAX - 1);
     for (s32 n = 0; n < CHARSET_MAX; n++) {
         if (sCharHash[i] == cp) { return (s32)i; }
         if (sCharHash[i] == 0) {
-            const s32 face = font_face_for(cp);
-            if (face < 0) { return -1; }
+            s32 face;
+            if (glyphKey) {
+                face = key_face(cp);
+                if (face < 0 || face >= sFaceCount) { return -1; }
+            } else {
+                face = font_face_for(cp);
+                if (face < 0) { return -1; }
+            }
             sCharHash[i] = cp;
             sCharsetFace[i] = (u8)face;
             sCharsetCount++;
@@ -484,13 +512,14 @@ static void slot_rasterize(GlyphSlot* g, u32 cp, s32 bucket, s32 face) {
     // 这个字形由哪份字体提供，就整条链路都用它（度量 / 光栅 / 基线）
     sCur = &sFaces[(face >= 0 && face < sFaceCount) ? face : 0];
 
-    const s32 gi = stbtt_FindGlyphIndex(&sFont, (s32)cp);
+    const s32 gi = key_is_glyph(cp) ? key_glyph(cp) : stbtt_FindGlyphIndex(&sFont, (s32)cp);
     if (gi == 0) {
         g->state = 1;      // 记为"已处理"，bw/bh=0 -> 无墨迹
         return;
     }
 
-    const f32 cjkBoost = codepoint_is_cjk(cp) ? gDjuiModernConfig.fontRasterBoostCJK : 1.0f;
+    const bool isCjk = key_is_glyph(cp) ? key_is_cjk(cp) : codepoint_is_cjk(cp);
+    const f32 cjkBoost = isCjk ? gDjuiModernConfig.fontRasterBoostCJK : 1.0f;
     g->rasterEm = (f32)bucket * cjkBoost;
     const f32 scale = g->rasterEm / sUnitsPerEm;
 
@@ -537,6 +566,7 @@ static bool font_face_setup(FontFace* face, u8* data, u32 size, bool own, const 
     face->size = size;
     face->owned = own;
     face->name = name;
+    face->ligature = djui_modern_ligature_build(data, size, face->info.fontstart);
 
     f32 upem = (f32)read_be_u16(data + face->info.head + 18);
     if (upem < 16.0f || upem > 16384.0f) { upem = 1000.0f; }
@@ -722,6 +752,8 @@ static void font_free_all(void) {
         sFaces[i].data = NULL;
         sFaces[i].size = 0;
         sFaces[i].owned = false;
+        djui_modern_ligature_free(sFaces[i].ligature);
+        sFaces[i].ligature = NULL;
     }
     sFaceCount = 0;
     sCur = NULL;
@@ -1138,6 +1170,70 @@ static f32 glyph_kern_em(u32 prev, u32 cur) {
     return 0.0f;
 }
 
+/*
+ * 在当前 "OpenType 连字" 设置下匹配 c 处开始的连字簇。
+ * 只接受同一字体内的连续码点（跨字体没有共同的 GSUB 表）。
+ */
+typedef struct {
+    s32 face;
+    s32 ligGlyph;
+    s32 compCount;
+    s32 bytes;
+    f32 advanceEm;
+    bool cjk;
+} LigatureCluster;
+
+static bool ligature_cluster_at(const char* c, LigatureCluster* out) {
+    const u8 mode = gDjuiModernConfig.fontLigatures;
+    if (!sReady || c == NULL || *c == '\0' || mode == DJUI_MODERN_LIGATURE_OFF) { return false; }
+
+    u16 glyphs[DJUI_MODERN_LIGATURE_MAX_COMPS];
+    s32 lens[DJUI_MODERN_LIGATURE_MAX_COMPS];
+    const char* p = c;
+    s32 face = -1;
+    s32 n = 0;
+    u32 firstCp = 0;
+
+    for (s32 i = 0; i < DJUI_MODERN_LIGATURE_MAX_COMPS; i++) {
+        if (*p == '\0') { break; }
+        s32 b = 1;
+        const u32 cp = djui_modern_font_utf8_decode(p, &b);
+        if (cp == 0 || cp == '\n' || cp == '\r' || cp == '\t') { break; }
+        if (i == 0) {
+            firstCp = cp;
+            face = font_face_for(cp);
+            if (face < 0) { break; }
+        } else if (font_face_for(cp) != face) {
+            break;
+        }
+        const s32 gi = stbtt_FindGlyphIndex(&sFaces[face].info, (s32)cp);
+        if (gi == 0 || gi > 0xFFFF) { break; }
+        glyphs[n] = (u16)gi;
+        lens[n] = b;
+        n++;
+        p += b;
+    }
+    if (n < 2 || face < 0) { return false; }
+
+    const DjuiModernLigatureRule* rule = djui_modern_ligature_match(
+        sFaces[face].ligature, glyphs, n, mode);
+    if (rule == NULL) { return false; }
+
+    sCur = &sFaces[face];
+    s32 adv = 0, lsb = 0;
+    stbtt_GetGlyphHMetrics(&sFont, (s32)rule->ligGlyph, &adv, &lsb);
+    s32 bytes = 0;
+    for (s32 i = 0; i < (s32)rule->compCount; i++) { bytes += lens[i]; }
+
+    out->face = face;
+    out->ligGlyph = (s32)rule->ligGlyph;
+    out->compCount = (s32)rule->compCount;
+    out->bytes = bytes;
+    out->advanceEm = (adv > 0) ? ((f32)adv / sUnitsPerEm) : (f32)rule->compCount;
+    out->cjk = codepoint_is_cjk(firstCp);
+    return true;
+}
+
 f32 djui_modern_font_atlas_char_width(const char* c, f32 fontScale) {
     if (!sReady || c == NULL || *c == '\0') { return 0.5f; }
     (void)fontScale;
@@ -1164,6 +1260,16 @@ f32 djui_modern_font_atlas_char_width(const char* c, f32 fontScale) {
 
     // 国旗：头 1em、尾 0（见 flag_tile_at 的说明）
     if (flag_consumes(c)) { return (flag_tile_at(c) >= 0) ? 1.0f : 0.0f; }
+
+    // OpenType 连字：命中时整个簇的推进量取连字字形的 advance。
+    {
+        LigatureCluster lig;
+        if (ligature_cluster_at(c, &lig)) {
+            f32 adv = lig.advanceEm;
+            if (adv < 0.05f) { adv = 0.05f; }
+            return adv;
+        }
+    }
 
     // 度量必须来自"这个字所属的那份字体"；未收录时使用回退字符
     s32 ci = charset_lookup(cp);
@@ -1620,6 +1726,20 @@ void djui_modern_font_atlas_render_end(void) {
     sBoundTex = NULL;
 }
 
+/*
+ * 当前连字设置下，c 处排版簇之后的字符指针。
+ * 未命中连字时退回 djui_unicode_next_char() 的单码点步进。
+ */
+const char* djui_modern_font_atlas_next_char(const char* c) {
+    if (c == NULL || *c == '\0') { return c; }
+    LigatureCluster lig;
+    if (ligature_cluster_at(c, &lig)) { return c + lig.bytes; }
+    s32 bytes = 1;
+    (void)djui_modern_font_utf8_decode(c, &bytes);
+    if (bytes < 1) { bytes = 1; }
+    return c + bytes;
+}
+
 void djui_modern_font_atlas_render_char(const char* c) {
     if (!sReady || sGlyphSets == NULL || c == NULL || *c == '\0') { return; }
     if (*c == ' ' || *c == '\n' || *c == '\t') { return; }
@@ -1648,21 +1768,33 @@ void djui_modern_font_atlas_render_char(const char* c) {
     }
 #endif
 
-    s32 bytes = 1;
-    const u32 cp = djui_modern_font_utf8_decode(c, &bytes);
-    if (cp == 0) { return; }
-
-    // 1) 字符集下标（查不到时使用回退字符）
-    s32 ci = charset_lookup(cp);
-    if (ci < 0) { ci = charset_lookup('?'); }
-    if (ci < 0) { glyph_consume_pending_clip(); return; }
-    sCur = &sFaces[(sCharsetFace[ci] < sFaceCount) ? sCharsetFace[ci] : 0];
+    // 1) 字符集下标：优先按连字簇取合成字形，否则按码点（查不到时使用回退字符）
+    bool isCjk = false;
+    s32 ci = -1;
+    {
+        LigatureCluster lig;
+        if (ligature_cluster_at(c, &lig)) {
+            isCjk = lig.cjk;
+            ci = charset_lookup(glyph_key(lig.face, lig.ligGlyph, lig.cjk));
+            if (ci < 0) { glyph_consume_pending_clip(); return; }
+            sCur = &sFaces[lig.face];
+        } else {
+            s32 bytes = 1;
+            const u32 cp = djui_modern_font_utf8_decode(c, &bytes);
+            if (cp == 0) { return; }
+            isCjk = codepoint_is_cjk(cp);
+            ci = charset_lookup(cp);
+            if (ci < 0) { ci = charset_lookup('?'); }
+            if (ci < 0) { glyph_consume_pending_clip(); return; }
+            sCur = &sFaces[(sCharsetFace[ci] < sFaceCount) ? sCharsetFace[ci] : 0];
+        }
+    }
 
     // 2) 档位
     f32 em = djui_modern_font_atlas_get_scale_hint() * gDjuiModernConfig.textScale;
     if (em < 1.0f) { em = 1.0f; }
     if (em > 4096.0f) { em = 4096.0f; }
-    if (codepoint_is_cjk(cp) && em < kSmallCjkMinRasterEm) {
+    if (isCjk && em < kSmallCjkMinRasterEm) {
         em = kSmallCjkMinRasterEm;
     }
     const s32 bi = bucket_index_for_em(em);

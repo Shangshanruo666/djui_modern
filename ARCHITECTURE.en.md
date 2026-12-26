@@ -21,6 +21,7 @@ and `DjuiBase.type` control-category metadata.
 | `djui_modern_rrect.c` | Rounded outlines, mask, vertex pool, display lists |
 | `djui_modern_font.c` | `DjuiFont` adapters and font-slot installation |
 | `djui_modern_font_atlas.c` | TTF/OTF rasterization, glyph textures, Emoji, flags |
+| `djui_modern_ligature.c` | GSUB ligature table parsing and matching |
 | `djui_modern_iquedx.c` | sm64iquedx Chinese font-library interface (tiered raster and rendering) |
 | `djui_modern_config.c` | Configuration loading, settings-panel I/O, and default-file maintenance |
 | `djui_modern_settings.c` | Settings panel built from native DJUI controls |

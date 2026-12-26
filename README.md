@@ -117,6 +117,7 @@ make
 | `show_borders` | `true` | 是否绘制圆角边框 |
 | `font_enabled` | `true` | 是否启用矢量字体 |
 | `font_path` | 空 | 自定义字体文件路径 |
+| `font_ligatures` | `standard` | OpenType 连字：`off` 关 / `standard` 仅标准 / `all` 全部 |
 | `font_slots` | `0 3` | 替换的 DJUI 字体槽 |
 | `emoji` | `modern` | `modern` 使用模块图集，`vanilla` 使用原版贴图 |
 | `text_scale` | `1.0` | 字形光栅倍率，不改变排版尺寸 |

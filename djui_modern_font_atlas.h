@@ -43,6 +43,9 @@ void djui_modern_font_atlas_push_scale_hint(f32 emPixels, f32 valid);
 void djui_modern_font_atlas_pop_scale_hint(void);
 f32  djui_modern_font_atlas_get_scale_hint(void);
 
+// 当前 "OpenType 连字" 设置下，c 处排版簇之后的字符指针。
+const char* djui_modern_font_atlas_next_char(const char* c);
+
 // 与主字体相同的字号分档（供 sm64iquedx 接口字形渲染复用）：
 // emPixels 是屏幕上的物理像素 em 高度；返回档位下标与光栅 em 基准像素。
 s32 djui_modern_font_atlas_raster_tier(u32 cp, f32 emPixels);

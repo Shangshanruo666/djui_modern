@@ -67,9 +67,10 @@ sh src/pc/djui_modern/install.sh --no-submodule
 | `src/pc/djui/djui.c` | 初始化和每帧生命周期调用 |
 | `src/pc/djui/djui_rect.c` | 转发矩形绘制并标记矩形类别 |
 | `src/pc/djui/djui_gfx.c` | 上报文字字号和文字所属控件 |
-| `src/pc/djui/djui_hud_utils.c` | 上报 N64 屏幕空间中的 HUD 字号 |
+| `src/pc/djui/djui_hud_utils.c` | 上报 N64 屏幕空间中的 HUD 字号，文本循环使用连字簇步进钩子 |
 | `src/pc/djui/djui_unicode.c` | 放行模块能够渲染的字符（Emoji、国旗与矢量字体覆盖的汉字等） |
-| `src/pc/djui/djui_text.c` | 上报新建文字节点的字体策略 |
+| `src/pc/djui/djui_text.c` | 上报新建文字节点，文本循环使用连字簇步进钩子 |
+| `src/pc/djui/djui_inputbox.c` | 写入控件类别，输入框排版循环使用连字簇步进钩子 |
 | `src/pc/djui/djui_base.h` | 增加 `DjuiBaseType` 枚举和类别字段 |
 | `src/pc/djui/djui_base.c` | 初始化节点类别 |
 | `src/pc/djui/djui_button.c` 等控件构造函数 | 写入控件和内部矩形类别 |
@@ -320,6 +321,28 @@ Windows 的非 BMP 输入经 `gfx_dxgi_on_text_input()` 合并 UTF-16 代理对�
 UTF-8 发送给 DJUI。`djui_unicode_accepts()` 放行模块能够渲染的字符：Emoji 和
 国旗，以及矢量字体链中有字形的码点（含 U+4E00-U+9FFF CJK 统一表意文字）。
 
+### OpenType 连字
+
+`djui_modern_ligature.c` 从字体数据解析 GSUB 的 LigatureSubst（lookup type 4，
+含 Extension type 7 包装），只保留连字相关特性：
+
+- `standard`（默认）：`ccmp`、`liga`、`clig`、`rlig`。
+- `all`：在标准之上增加 `dlig`、`hlig`。
+- `off`：不启用连字。
+
+主字体链中，命中的连字规则用合成字形键（face + glyph ID）加入字符集并复用
+现有的字形槽、档位与纹理缓存；`char_width()` 返回连字字形的 advance，
+`render_char()` 绘制连字字形。`djui_modern_font_atlas_next_char()` 返回一个
+排版簇之后的字符指针，上游文本循环通过 `djui_modern_next_char()` 钩子跳过
+被连字消耗的后续码点，因此测量、换行、渲染三者一致。
+
+sm64iquedx 接口字体同样解析 GSUB 并暴露 `djui_modern_iquedx_ligature_for_text()`
+与 `djui_modern_iquedx_code_cells()`。连字字形占用被替换码点原有的字格数
+（`cells`），sm64iquedx 的 `sm64iquedx_char_width` / `char_width_of` 仍按
+`16 × cells` 计算，排版与字距不变；连字字形 advance 小于字格总宽时在占用的
+字格内居中绘制。文渊圆体子集里 `——` 走 `liga`（2em 连字号），`！！` / `？？`
+走 `dlig`（仅在“全部”启用）。
+
 ## 配置
 
 配置文件名为 `djui_modern.cfg`。
@@ -348,6 +371,7 @@ UTF-8 发送给 DJUI。`djui_unicode_accepts()` 放行模块能够渲染的字�
 | `font_bilinear` | `true` | 字形是否使用双线性过滤 |
 | `font_native_metrics` | `true` | 使用字体原生西文宽度 |
 | `font_fallback_kerning` | `false` | 字体无字偶数据时使用内置表 |
+| `font_ligatures` | `standard` | OpenType 连字：`off` 关 / `standard` 仅标准 / `all` 全部 |
 | `font_slots` | `0 3` | 替换的字体槽 |
 | `emoji` | `modern` | `modern` 或 `vanilla` |
 | `text_scale` | `1.0` | 全局字形光栅倍率，范围 0.5 到 2.0 |

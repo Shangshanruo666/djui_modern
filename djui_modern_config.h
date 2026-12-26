@@ -32,6 +32,8 @@ struct DjuiModernConfig {
     bool  fontBilinear;
     bool  fontNativeMetrics;
     bool  fontFallbackKerning;
+    // OpenType 连字：0=关，1=仅标准，2=全部。
+    u8    fontLigatures;
     // 槽号：0=Normal 1=Title 2=HUD 3=Aliased 4=CustomHUD 5=RecolorHUD 6=Special
     u8    fontSlots[DJUI_MODERN_FONT_SLOT_COUNT];
     u8    fontSlotCount;
