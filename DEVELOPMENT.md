@@ -265,7 +265,7 @@ Power Star 只包含 U+007F 码位，为 CoopDX 的星星字符提供字形。
 `djui_modern_iquedx_render_rect()` 走屏幕坐标路径），用于替换 sm64iquedx
 自身的中文字库。接口字体默认使用内嵌的 `WenYuanRoundedSC-Subset.otf`
 （由 `--fullwidth-only --symbols-file font/iquedx-symbols.txt` 生成：只保留
-全角汉字、日语假名与 `font/iquedx-symbols.txt` 中的 20 个全角符号）；如果 `djui_modern/`
+全角汉字、日语假名与 `font/iquedx-symbols.txt` 中的 21 个全角符号）；如果 `djui_modern/`
 或游戏根目录中存在文件名（去扩展名）以 `_iquedx` 结尾的 `.ttf`/`.otf`，
 则把它放在字体链首位，其不支持的字形回退到内嵌 WenYuan（内嵌字体始终加载
 作为最后回退）。
@@ -407,7 +407,7 @@ python src/pc/djui_modern/tools/make_subset_font.py \
   --han cjk \
   --exclude-font src/pc/djui_modern/font/RobotoCondensed-Subset.ttf
 
-# sm64iquedx 接口字体：只保留全角汉字与白名单里的 20 个全角符号
+# sm64iquedx 接口字体：只保留全角汉字与白名单里的 21 个全角符号
 python src/pc/djui_modern/tools/make_subset_font.py \
   <WenYuanRoundedSC-Regular.otf> \
   src/pc/djui_modern/font/WenYuanRoundedSC-Subset.otf \
@@ -518,7 +518,7 @@ sh install.sh --android --root /path/to/android-tree --no-submodule --dry-run
 - 字形纹理总预算为 128 MiB，超出后不再光栅化新字形。
 - 内嵌中文字体覆盖 CJK 统一表意文字（扩展 A 与基本区）、假名、中文标点和全角形式；
   扩展 B 及以后的码点需要外部完整字体。
-- sm64iquedx 接口字体只保留 CJK 统一表意文字（扩展 A 与基本区）、日语假名（U+3040-U+30FF）和 `font/iquedx-symbols.txt` 中的 20 个全角符号；ASCII、全角拉丁字母/数字、半角片假名及其他符号不在其中。
+- sm64iquedx 接口字体只保留 CJK 统一表意文字（扩展 A 与基本区）、日语假名（U+3040-U+30FF）和 `font/iquedx-symbols.txt` 中的 21 个全角符号；ASCII、全角拉丁字母/数字、半角片假名及其他符号不在其中。
 - Emoji 和国旗来自固定离线图集，新增字符需要重新生成数据头文件。
 - Android 构建需要完整的 Android 分支和对应工具链。
 - `show_stats` 会输出较多日志，只用于诊断。

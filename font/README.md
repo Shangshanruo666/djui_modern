@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | 西文与通用标点 | `RobotoCondensed-Subset.ttf` | 116 KB，1248 个字形，853 个映射码点 | SIL OFL 1.1 |
 | 中文字形补充 | `SourceHanSansSC-Subset.otf` | 12.75 MB，46973 个字形，28019 个映射码点 | SIL OFL 1.1 |
-| sm64iquedx 接口字体 | `WenYuanRoundedSC-Subset.otf` | 10.45 MB，27961 个字形，27788 个映射码点（全角汉字、假名 + 20 个全角符号） | SIL OFL 1.1 |
+| sm64iquedx 接口字体 | `WenYuanRoundedSC-Subset.otf` | 10.45 MB，27962 个字形，27789 个映射码点（全角汉字、假名 + 21 个全角符号） | SIL OFL 1.1 |
 | 星星 | `Power Star.otf` | 2 KB，2 个字形，1 个映射码位（U+007F） | SIL OFL 1.1 |
 | Emoji 源字体 | `Noto-3D-128-Subset.ttf` | 13.4 MB，461 个字形，位图数据 | SIL OFL 1.1 |
 | 国旗源字体 | `Noto-3D-128-flagsonly-Subset.ttf` | 6.9 MB，279 个字形，位图数据 | SIL OFL 1.1 |
@@ -80,15 +80,15 @@ U+3000-U+303F / U+FF01-U+FF5E 中的标点类字符，不含全角字母、数�
 该字体的子集（`--fullwidth-only` + `--symbols-file font/iquedx-symbols.txt`）
 只保留 `CHARSET_RANGES` 范围内的 CJK 全角汉字（统一表意文字扩展 A 与基本区，
 共 27584 字）、日语假名（U+3040-U+30FF，平假名 90 + 片假名 94），以及
-`iquedx-symbols.txt` 列出的 20 个全角符号：
+`iquedx-symbols.txt` 列出的 21 个全角符号：
 
 ```text
-— （ ） ； ： ‘ ’ “ ” ？ 《 》 ， 。 … ！ 『 』 「 」
+— （ ） ； ： ‘ ’ “ ” ？ 《 》 ， 、 。 … ！ 『 』 「 」
 ```
 
 ASCII、全角拉丁字母与全角数字、半角片假名、其他符号均不在其中，
-留给 sm64iquedx 自己的窄字形/别名回退。最终为 27788 个映射码点和
-27961 个字形。
+留给 sm64iquedx 自己的窄字形/别名回退。最终为 27789 个映射码点和
+27962 个字形。
 
 接口字体支持 OpenType 连字（由配置项 `font_ligatures_iquedx` 控制，默认仅标准）：
 文渊圆体的 `liga` 把 `——` 合成为 2em 连字号，`dlig` 的 `！！`/`？？` 仅在“全部”
@@ -161,7 +161,7 @@ python src/pc/djui_modern/tools/make_subset_font.py \
 `--fullwidth-only` 只保留 `CHARSET_RANGES` 范围内步进宽度等于 em 的全角字形；
 未指定 `--symbols-file` 时收录其中全部全角字符（含全角拉丁字母、数字、假名等）。
 `--symbols-file` 仅用于生成 sm64iquedx 专用字体：汉字与日语假名照常收录，其余
-非汉字限定为清单中的 20 个全角符号（`font/iquedx-symbols.txt`，每行一个字符）。
+非汉字限定为清单中的 21 个全角符号（`font/iquedx-symbols.txt`，每行一个字符）。
 
 ### Power Star
 
