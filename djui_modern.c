@@ -434,6 +434,73 @@ static f32 frame_border_width(struct DjuiBase* base) {
     return -1.0f;
 }
 
+/* 标记边框表项本帧仍在使用，避免被 frame_border_sweep 清掉。 */
+static void frame_border_touch(struct DjuiBase* base) {
+    for (u32 i = 0; i < sFrameBorderCount; i++) {
+        if (sFrameBorderMap[i].base == base) { sFrameBorderMap[i].seen = true; return; }
+    }
+}
+
+/*
+ * 未参与主题遍历的独立矩形节点（例如不在 gDjuiRoot 下的 FPS 显示）：
+ * 在 override 时现场接管边框宽度并清零 base->borderWidth，防止稍后
+ * djui_base_render() 再按原版画四条直角边框。接管后的宽度记入持久表
+ * （节点可能暂时不渲染，例如 FPS 显示被关闭几帧），并在边框表里每帧
+ * 由 frame_border_touch() 保活，override 中按圆角边框绘制。
+ */
+static struct {
+    struct DjuiBase* base;
+    f32 width;
+} sLooseBorderMap[DJUI_MODERN_MAX_HOST_BORDER];
+static u32 sLooseBorderCount = 0;
+
+static void loose_border_record(struct DjuiBase* base, f32 width) {
+    for (u32 i = 0; i < sLooseBorderCount; i++) {
+        if (sLooseBorderMap[i].base == base) { sLooseBorderMap[i].width = width; return; }
+    }
+    if (sLooseBorderCount >= DJUI_MODERN_MAX_HOST_BORDER) { return; }
+    sLooseBorderMap[sLooseBorderCount].base = base;
+    sLooseBorderMap[sLooseBorderCount].width = width;
+    sLooseBorderCount++;
+}
+
+static f32 loose_border_width(struct DjuiBase* base) {
+    for (u32 i = 0; i < sLooseBorderCount; i++) {
+        if (sLooseBorderMap[i].base == base) { return sLooseBorderMap[i].width; }
+    }
+    return -1.0f;
+}
+
+static void loose_border_takeover(struct DjuiBase* base) {
+    if (base == NULL) { return; }
+
+    // 1) 还带着原版边框宽度：说明它没有经过主题遍历，现场接管。
+    if (base->borderWidth.value > 0.001f && base->borderColor.a > 0) {
+        if (frame_border_width(base) < 0.0f && host_border_width(base) < 0.0f) {
+            const f32 w = base->borderWidth.value;
+            loose_border_record(base, w);
+            // 原版 djui_base_render_border() 会把子节点区域按边框宽度内缩；
+            // 清零 borderWidth 后把这份内缩补进 padding，保持子节点排版不变。
+            if (base->padding.top.type == DJUI_SVT_ABSOLUTE)    { base->padding.top.value += w; }
+            if (base->padding.right.type == DJUI_SVT_ABSOLUTE)  { base->padding.right.value += w; }
+            if (base->padding.bottom.type == DJUI_SVT_ABSOLUTE) { base->padding.bottom.value += w; }
+            if (base->padding.left.type == DJUI_SVT_ABSOLUTE)   { base->padding.left.value += w; }
+            base->borderWidth.value = 0;
+        }
+        return;
+    }
+
+    // 2) 已接管但边框表项被 sweep 清掉（节点暂时不渲染后重新出现）：补回。
+    if (frame_border_width(base) >= 0.0f) { return; }
+    const f32 width = loose_border_width(base);
+    if (width <= 0.001f || base->borderColor.a == 0) { return; }
+    if (sFrameBorderCount >= DJUI_MODERN_MAX_HOST_BORDER) { return; }
+    sFrameBorderMap[sFrameBorderCount].base = base;
+    sFrameBorderMap[sFrameBorderCount].width = width;
+    sFrameBorderMap[sFrameBorderCount].seen = true;
+    sFrameBorderCount++;
+}
+
 static bool base_is_fill_container(struct DjuiBase* base) {
     if (base == NULL) { return false; }
     if (base->render == NULL) { return false; }
@@ -621,8 +688,11 @@ bool djui_modern_rect_override(struct DjuiBase* base) {
         return true;
     }
 
+    loose_border_takeover(base);
+
     if (!hasFill) {
         const f32 bw = frame_border_width(base);
+        if (bw >= 0.0f) { frame_border_touch(base); }
         if (gDjuiModernConfig.showBorders && bw > 0.0f && base->borderColor.a > 0) {
             const struct DjuiColor none = { 0, 0, 0, 0 };
             djui_modern_rrect_draw_framed(clip, &draw, radius, explicitRadius, bw,
@@ -651,6 +721,7 @@ bool djui_modern_rect_override(struct DjuiBase* base) {
     f32 hostBorderW = frame_border_width(base);
     struct DjuiColor borderCol;
     if (hostBorderW >= 0.0f) {
+        frame_border_touch(base);
         borderCol = base->borderColor;
     } else {
         hostBorderW = host_border_width(base);
