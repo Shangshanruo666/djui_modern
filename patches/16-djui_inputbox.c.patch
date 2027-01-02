@@ -1,97 +1,150 @@
 diff --git a/src/pc/djui/djui_inputbox.c b/src/pc/djui/djui_inputbox.c
 --- a/src/pc/djui/djui_inputbox.c
 +++ b/src/pc/djui/djui_inputbox.c
-@@ -13,6 +13,23 @@
+@@ -13,6 +13,61 @@
  #define DJUI_INPUTBOX_MID_BLINK (DJUI_INPUTBOX_MAX_BLINK / 2)
  #define DJUI_INPUTBOX_CURSOR_WIDTH (2.0f / 32.0f)
  
 +// djui_modern 的连字簇步进钩子（djui_text.c 有 weak 兜底）。
 +const char* djui_modern_next_char(const struct DjuiFont* font, const char* c);
 +
-+// 按当前连字簇前进一个排版簇；返回该簇消耗的码点数（>=1）。
-+static u16 djui_inputbox_next_cluster(const struct DjuiFont* font, char** c) {
-+    char* start = *c;
-+    if (start == NULL || *start == '\0') { return 0; }
-+    char* next = (char*) djui_modern_next_char(font, start);
-+    if (next <= start) { next = djui_unicode_next_char(start); }
-+    u16 chars = 0;
-+    while (*c < next && **c != '\0') {
-+        *c = djui_unicode_next_char(*c);
-+        chars++;
++typedef struct {
++    const char* next;   // 下一簇起点
++    u16 chars;          // 本簇包含的码点数（>=1）
++    f32 width;          // 本簇的显示推进宽度（字体单位）
++} DjuiInputboxCluster;
++
++// 取 c 处开始的一个排版簇（连字命中时包含整个连字簇）。
++static DjuiInputboxCluster djui_inputbox_cluster(const struct DjuiFont* font, const char* c) {
++    DjuiInputboxCluster cl;
++    cl.next = djui_modern_next_char(font, c);
++    if (cl.next <= c) { cl.next = djui_unicode_next_char((char*)c); }
++    cl.chars = 0;
++    for (const char* p = c; p < cl.next && *p != '\0'; p = djui_unicode_next_char((char*)p)) {
++        cl.chars++;
 +    }
-+    return (chars > 0) ? chars : 1;
++    if (cl.chars == 0) { cl.chars = 1; }
++    cl.width = font->char_width(c);
++    return cl;
++}
++
++// 码点下标 pos 对应的视觉 x 偏移（字体单位）。
++// 连字簇内部按码点比例插值：例如两码点连字“——”的下标 1 落在字形中点。
++// passwordChar 非空时与旧行为一致，按码点逐个使用密码字符宽度。
++static f32 djui_inputbox_index_x(const struct DjuiFont* font, const char* msg, u16 pos, const char* passwordChar) {
++    if (msg == NULL || pos == 0) { return 0.0f; }
++    if (passwordChar != NULL && passwordChar[0] != '\0') {
++        f32 x = 0.0f;
++        const char* c = msg;
++        for (u16 i = 0; i < pos && *c != '\0'; i++) {
++            x += font->char_width(passwordChar);
++            c = djui_unicode_next_char((char*)c);
++        }
++        return x;
++    }
++    f32 x = 0.0f;
++    u16 i = 0;
++    const char* c = msg;
++    while (*c != '\0' && i < pos) {
++        DjuiInputboxCluster cl = djui_inputbox_cluster(font, c);
++        if (i + cl.chars <= pos) {
++            x += cl.width;
++            i += cl.chars;
++            c = cl.next;
++        } else {
++            // pos 落在连字簇内部：按已越过的码点数在簇宽上线性插值。
++            x += cl.width * ((f32)(pos - i) / (f32)cl.chars);
++            break;
++        }
++    }
++    return x;
 +}
 +
  u8 gDjuiInputHeldShift   = 0;
  u8 gDjuiInputHeldControl = 0;
  u8 gDjuiInputHeldAlt     = 0;
-@@ -104,8 +121,7 @@ static u16 djui_inputbox_get_cursor_index(struct DjuiInputbox* inputbox) {
+@@ -103,9 +158,25 @@ static u16 djui_inputbox_get_cursor_index(struct DjuiInputbox* inputbox) {
+             index = i;
          }
          if (*c == '\0') { break; }
-         x += font->char_width(c);
+-        x += font->char_width(c);
 -        c = djui_unicode_next_char(c);
 -        i++;
-+        i += djui_inputbox_next_cluster(font, &c);
++        if (inputbox->passwordChar[0]) {
++            x += font->char_width(c);
++            c = djui_unicode_next_char(c);
++            i++;
++            continue;
++        }
++        DjuiInputboxCluster cl = djui_inputbox_cluster(font, c);
++        if (cl.chars > 1 && cX > x && cX < x + cl.width) {
++            // 点击落在连字簇内部：按码点边界把位置折算成下标。
++            u16 k = 0;
++            for (u16 j = 1; j < cl.chars; j++) {
++                if (x + cl.width * ((f32)j / (f32)cl.chars) < cX) { k = j; }
++            }
++            index = i + k;
++            break;
++        }
++        x += cl.width;
++        i += cl.chars;
++        c = (char*) cl.next;
      }
  
      return index;
-@@ -470,14 +486,19 @@ static void djui_inputbox_render_selection(struct DjuiInputbox* inputbox) {
-     char* c = inputbox->buffer;
-     f32 x = 0;
-     f32 width = 0;
+@@ -467,30 +538,17 @@ static void djui_inputbox_render_selection(struct DjuiInputbox* inputbox) {
+     selection[0] = fmin(inputbox->selection[0], inputbox->selection[1]);
+     selection[1] = fmax(inputbox->selection[0], inputbox->selection[1]);
+ 
+-    char* c = inputbox->buffer;
+-    f32 x = 0;
+-    f32 width = 0;
 -    for (u16 i = 0; i < selection[1]; i++) {
-+    for (u16 i = 0; i < selection[1] && *c != '\0'; ) {
-         char* dc = inputbox->passwordChar[0] ? inputbox->passwordChar : c;
-         if (i < selection[0]) {
-             x += font->char_width(dc);
-         } else {
-             width += font->char_width(dc);
-         }
+-        char* dc = inputbox->passwordChar[0] ? inputbox->passwordChar : c;
+-        if (i < selection[0]) {
+-            x += font->char_width(dc);
+-        } else {
+-            width += font->char_width(dc);
+-        }
 -        c = djui_unicode_next_char(c);
-+        if (inputbox->passwordChar[0]) {
-+            c = djui_unicode_next_char(c);
-+            i++;
-+        } else {
-+            i += djui_inputbox_next_cluster(font, &c);
-+        }
-     }
+-    }
++    const char* passwordChar = inputbox->passwordChar[0] ? inputbox->passwordChar : NULL;
++    f32 x = djui_inputbox_index_x(font, inputbox->buffer, selection[0], passwordChar);
++    f32 width = djui_inputbox_index_x(font, inputbox->buffer, selection[1], passwordChar) - x;
  
      sCursorBlink = (sCursorBlink + 1) % DJUI_INPUTBOX_MAX_BLINK;
-@@ -485,11 +506,11 @@ static void djui_inputbox_render_selection(struct DjuiInputbox* inputbox) {
+ 
      f32 renderX = x;
  
      u16 imePos = inputbox->imePos;
 -    if (imePos != 0) {
-+    if (imePos != 0 && inputbox->imeBuffer != NULL) {
-         char* ime = inputbox->imeBuffer;
+-        char* ime = inputbox->imeBuffer;
 -        for (u16 i = 0; i < imePos; i++) {
-+        for (u16 i = 0; i < imePos && *ime != '\0'; ) {
-             renderX += font->char_width(ime);
+-            renderX += font->char_width(ime);
 -            ime = djui_unicode_next_char(ime);
-+            i += djui_inputbox_next_cluster(font, &ime);
-         }
+-        }
++    if (imePos != 0 && inputbox->imeBuffer != NULL) {
++        renderX += djui_inputbox_index_x(font, inputbox->imeBuffer, imePos, passwordChar);
      }
  
-@@ -542,11 +563,15 @@ static void djui_inputbox_keep_selection_in_view(struct DjuiInputbox* inputbox)
+     // render only cursor when there is no selection width
+@@ -541,13 +599,8 @@ static void djui_inputbox_keep_selection_in_view(struct DjuiInputbox* inputbox)
+ 
      // calculate where our cursor is
      f32 cursorX = inputbox->viewX;
-     char* c = inputbox->buffer;
+-    char* c = inputbox->buffer;
 -    for (u16 i = 0; i < inputbox->selection[0]; i++) {
 -        if (*c == '\0') { break; }
-+    for (u16 i = 0; i < inputbox->selection[0] && *c != '\0'; ) {
-         char* dc = inputbox->passwordChar[0] ? inputbox->passwordChar : c;
-         cursorX += font->char_width(dc) * font->defaultFontScale;
+-        char* dc = inputbox->passwordChar[0] ? inputbox->passwordChar : c;
+-        cursorX += font->char_width(dc) * font->defaultFontScale;
 -        c = djui_unicode_next_char(c);
-+        if (inputbox->passwordChar[0]) {
-+            c = djui_unicode_next_char(c);
-+            i++;
-+        } else {
-+            i += djui_inputbox_next_cluster(font, &c);
-+        }
-     }
+-    }
++    const char* passwordChar = inputbox->passwordChar[0] ? inputbox->passwordChar : NULL;
++    cursorX += djui_inputbox_index_x(font, inputbox->buffer, inputbox->selection[0], passwordChar) * font->defaultFontScale;
  
      // shift viewing window
-@@ -605,14 +630,14 @@ static bool djui_inputbox_render(struct DjuiBase* base) {
+     if (cursorX > inputbox->base.comp.width) {
+@@ -605,22 +658,31 @@ static bool djui_inputbox_render(struct DjuiBase* base) {
      bool wasInsideSelection = false;
  
      font->render_begin();
@@ -108,7 +161,25 @@ diff --git a/src/pc/djui/djui_inputbox.c b/src/pc/djui/djui_inputbox.c
              }
          }
  
-@@ -631,7 +656,12 @@ static bool djui_inputbox_render(struct DjuiBase* base) {
+         if (*c == '\0') { break; }
+ 
++        // 当前排版簇（密码模式下每个码点单独一格）
++        DjuiInputboxCluster cl;
++        memset(&cl, 0, sizeof(cl));
++        if (!inputbox->passwordChar[0]) {
++            cl = djui_inputbox_cluster(font, c);
++        }
++        u16 clusterChars = inputbox->passwordChar[0] ? 1 : cl.chars;
++
+         // deal with seleciton color
+         if (selection[0] != selection[1]) {
+-            bool insideSelection = (i >= selection[0]) && (i < selection[1]);
++            // 与选区有重叠的整簇都使用选中颜色（连字簇部分选中时也保持可读）
++            bool insideSelection = (i < selection[1]) && (i + clusterChars > selection[0]);
+             if (insideSelection && !wasInsideSelection) {
+                 gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 255);
+             } else if (!insideSelection && wasInsideSelection) {
+@@ -631,7 +693,13 @@ static bool djui_inputbox_render(struct DjuiBase* base) {
  
          // render character
          djui_inputbox_render_char(inputbox, c, &drawX, &additionalShift);
@@ -117,12 +188,13 @@ diff --git a/src/pc/djui/djui_inputbox.c b/src/pc/djui/djui_inputbox.c
 +            c = djui_unicode_next_char(c);
 +            i++;
 +        } else {
-+            i += djui_inputbox_next_cluster(font, &c);
++            c = (char*) cl.next;
++            i += cl.chars;
 +        }
      }
      font->render_end();
  
-@@ -656,6 +686,7 @@ struct DjuiInputbox* djui_inputbox_create(struct DjuiBase* parent, u16 bufferSiz
+@@ -656,6 +724,7 @@ struct DjuiInputbox* djui_inputbox_create(struct DjuiBase* parent, u16 bufferSiz
      inputbox->yOffset = DJUI_INPUTBOX_YOFF;
  
      djui_base_init(parent, base, djui_inputbox_render, djui_inputbox_destroy);
